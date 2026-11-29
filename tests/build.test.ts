@@ -11,6 +11,79 @@ import { Board } from '../src/track/board';
 
 const fresh = () => new BuildState(SANDBOX);
 
+describe('active piece and turning', () => {
+  it('placing makes the piece active', () => {
+    const s = fresh();
+    const a = s.place({ q: 0, r: 0 })!;
+    expect(s.activeId).toBe(a.id);
+    const b = s.place({ q: 1, r: 0 })!;
+    expect(s.activeId).toBe(b.id);
+  });
+
+  it('rotate() turns the active piece in place and updates rotation', () => {
+    const s = fresh();
+    s.setTool('curve');
+    s.place({ q: 0, r: 0 });
+    const a = s.place({ q: 1, r: 0 })!;
+    const before = s.placed;
+    expect(s.rotate()).toBe(1);
+    expect(s.rotation).toBe(1);
+    expect(s.placed).not.toBe(before);
+    expect(s.placed).toHaveLength(2);
+    expect(s.active).toMatchObject({ id: a.id, type: 'curve', q: 1, r: 0, level: a.level, rot: 1 });
+    expect(before.find((p) => p.id === a.id)!.rot).toBe(0);
+    s.rotate(-1);
+    expect(s.active!.rot).toBe(0);
+  });
+
+  it('rotate with no active piece only changes rotation', () => {
+    const s = fresh();
+    const a = s.place({ q: 0, r: 0 })!;
+    s.deactivate();
+    s.rotate();
+    expect(s.rotation).toBe(1);
+    expect(s.placed.find((p) => p.id === a.id)!.rot).toBe(0);
+  });
+
+  it('tapping the active piece turns it; tapping a non-active piece stacks', () => {
+    const s = fresh();
+    s.place({ q: 0, r: 0 });
+    const b = s.place({ q: 1, r: 0 })!;
+    expect(s.tap({ q: 1, r: 0 })).toBe(true);
+    expect(s.placed).toHaveLength(2);
+    expect(s.active).toMatchObject({ id: b.id, rot: 1, level: 0 });
+    // (0,0) holds a non-active piece: tapping stacks a new one on top.
+    expect(s.tap({ q: 0, r: 0 })).toBe(true);
+    expect(s.placed).toHaveLength(3);
+    expect(s.active).toMatchObject({ q: 0, r: 0, level: 1 });
+    // The new top piece is active; its own tap turns it.
+    s.tap({ q: 0, r: 0 });
+    expect(s.placed).toHaveLength(3);
+  });
+
+  it('erasing the active piece, clear() and the eraser tool clear activeId', () => {
+    const s = fresh();
+    s.place({ q: 0, r: 0 });
+    s.eraseAt({ q: 0, r: 0 });
+    expect(s.activeId).toBeNull();
+    s.place({ q: 0, r: 0 });
+    s.clear();
+    expect(s.activeId).toBeNull();
+    s.place({ q: 0, r: 0 });
+    s.setTool('erase');
+    expect(s.activeId).toBeNull();
+  });
+
+  it('erasing a non-active piece keeps the active one', () => {
+    const s = fresh();
+    const a = s.place({ q: 0, r: 0 })!;
+    const b = s.place({ q: 1, r: 0 })!;
+    s.eraseAt({ q: 0, r: 0 });
+    expect(s.activeId).toBe(b.id);
+    expect(a.id).not.toBe(b.id);
+  });
+});
+
 describe('BuildState', () => {
   it('starts with only the fixed start and goal', () => {
     const s = fresh();

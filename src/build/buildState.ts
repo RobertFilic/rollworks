@@ -35,6 +35,8 @@ export class BuildState {
 
   tool: Tool = 'straight';
   rotation: Rot = 0;
+  /** The piece the player placed most recently; Turn rotates it in place. */
+  activeId: string | null = null;
 
   constructor(setup: BoardSetup) {
     this.radius = setup.radius;
@@ -84,11 +86,38 @@ export class BuildState {
 
   setTool(tool: Tool): void {
     this.tool = tool;
+    if (tool === 'erase') this.activeId = null;
     this.changed();
   }
 
-  /** Turn the selected piece by one 60° step (+1 clockwise from above, -1 back). */
+  /** The active piece, if it is still on the board. */
+  get active(): Placement | null {
+    return this.activeId ? (this.placedPieces.find((p) => p.id === this.activeId) ?? null) : null;
+  }
+
+  /** Stop treating any piece as active (e.g. when Play starts). */
+  deactivate(): void {
+    if (this.activeId === null) return;
+    this.activeId = null;
+    this.changed();
+  }
+
+  /**
+   * Turn by one 60° step (+1 clockwise from above, -1 back). Turns the active
+   * piece in place when there is one, and sets the rotation for the next piece.
+   */
   rotate(step: 1 | -1 = 1): Rot {
+    const act = this.active;
+    if (act) {
+      const turned: Placement = { ...act, rot: toRot(act.rot + step) };
+      const others = this.all.filter((p) => p.id !== act.id);
+      if (new Board({ pieces: others }, this.radius).canPlace(turned) === null) {
+        this.placedPieces = this.placedPieces.map((p) => (p === act ? turned : p));
+        this.rotation = turned.rot;
+        this.changed();
+        return this.rotation;
+      }
+    }
     this.rotation = toRot(this.rotation + step);
     this.changed();
     return this.rotation;
@@ -127,8 +156,18 @@ export class BuildState {
     if (!pv || pv.problem) return null;
     const placement: Placement = { ...pv.placement, id: this.nextId() };
     this.placedPieces = [...this.placedPieces, placement];
+    this.activeId = placement.id;
     this.changed();
     return placement;
+  }
+
+  /** The topmost piece (fixed or placed) on `h`. */
+  topPieceAt(h: Hex): Placement | null {
+    let best: Placement | null = null;
+    for (const p of this.all) {
+      if (p.q === h.q && p.r === h.r && (!best || p.level >= best.level)) best = p;
+    }
+    return best;
   }
 
   /** Remove the topmost player-placed piece on `h`. Fixed pieces stay. */
@@ -140,19 +179,32 @@ export class BuildState {
     if (!best) return null;
     const gone = best;
     this.placedPieces = this.placedPieces.filter((p) => p !== gone);
+    if (this.activeId === gone.id) this.activeId = null;
     this.changed();
     return gone;
   }
 
   /** Apply the selected tool to a hex: place or erase. Returns true if the board changed. */
   tap(h: Hex): boolean {
+    if (this.tool !== 'erase') {
+      const act = this.active;
+      if (act && this.topPieceAt(h)?.id === act.id) {
+        const before = act.rot;
+        this.rotate(1);
+        return this.active?.rot !== before;
+      }
+    }
     return this.tool === 'erase' ? this.eraseAt(h) !== null : this.place(h) !== null;
   }
 
   /** Remove every player-placed piece. */
   clear(): void {
-    if (this.placedPieces.length === 0) return;
+    if (this.placedPieces.length === 0) {
+      this.deactivate();
+      return;
+    }
     this.placedPieces = [];
+    this.activeId = null;
     this.changed();
   }
 }

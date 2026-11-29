@@ -8,26 +8,45 @@ import {
   type Object3D,
   PCFShadowMap,
   PMREMGenerator,
+  DoubleSide,
   Group,
+  Mesh,
+  MeshBasicMaterial,
+  Path,
   Raycaster,
+  Shape,
+  ShapeGeometry,
   Scene,
   Texture,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LEVEL_HEIGHT } from '../core/constants';
-import { hexToWorld, rotToYaw } from '../core/hex';
+import { corner, hexToWorld, rotToYaw } from '../core/hex';
 import type { Hex, Placement, Vec3 } from '../core/types';
 import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
 import { BoardMesh, TILE_TOP } from './boardMesh';
 import { MarbleView } from './marbleView';
-import { PieceMeshFactory, PLATE_BOTTOM, type PieceView, type PieceVariant } from './pieceMesh';
+import { COLORS } from './palette';
+import { PieceMeshFactory, PLATE_BOTTOM, PLATE_TOP, type PieceView, type PieceVariant } from './pieceMesh';
+
+/** Duration of the in-place turn animation of a piece. */
+export const TURN_MS = 150;
+const TAU = Math.PI * 2;
 
 interface Entry {
+  /** Everything but rotation: when it changes the view is rebuilt. */
   key: string;
+  rot: Placement['rot'];
+  /** Displayed yaw, animated toward `toYaw`. */
+  yaw: number;
+  fromYaw: number;
+  toYaw: number;
+  turnT: number;
   goalHex?: Hex;
   view: PieceView;
 }
@@ -56,6 +75,11 @@ export class GameScene {
   private readonly entries = new Map<string, Entry>();
   private readonly ghosts = new Map<string, PieceView>();
   private activeGhost: PieceView | null = null;
+  private readonly activeRing: Mesh;
+  private readonly activeRingGeo: ShapeGeometry;
+  private readonly activeRingMat: MeshBasicMaterial;
+  private activeId: string | null = null;
+  private readonly projected = new Vector3();
   private readonly env: Texture;
   private readonly pmrem: PMREMGenerator;
   private readonly sun: DirectionalLight;
@@ -93,6 +117,37 @@ export class GameScene {
     this.marble = new MarbleView(this.env);
     this.scene.add(this.boardMesh.group, this.pieces, this.marble.group);
 
+    // Soft glowing outline marking the active piece (shared geometry + material).
+    const outer = new Shape();
+    const inner = new Path();
+    for (let i = 0; i < 6; i++) {
+      const c = corner(i);
+      if (i === 0) {
+        outer.moveTo(c.x * 1.0, c.z * 1.0);
+        inner.moveTo(c.x * 0.88, c.z * 0.88);
+      } else {
+        outer.lineTo(c.x * 1.0, c.z * 1.0);
+        inner.lineTo(c.x * 0.88, c.z * 0.88);
+      }
+    }
+    outer.closePath();
+    inner.closePath();
+    outer.holes.push(inner);
+    this.activeRingGeo = new ShapeGeometry(outer);
+    this.activeRingGeo.rotateX(-Math.PI / 2);
+    this.activeRingMat = new MeshBasicMaterial({
+      color: COLORS.ring,
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+    this.activeRing = new Mesh(this.activeRingGeo, this.activeRingMat);
+    this.activeRing.renderOrder = 4;
+    this.activeRing.visible = false;
+    this.scene.add(this.activeRing);
+
     this.iso = new IsoCamera(boardRadius * Math.sqrt(3));
     this.resize();
   }
@@ -110,15 +165,30 @@ export class GameScene {
     for (const p of all) {
       seen.add(p.id);
       const support = supportLength(p, all);
-      const key = `${p.type}|${p.q}|${p.r}|${p.level}|${p.rot}|${support.toFixed(3)}`;
+      const key = `${p.type}|${p.q}|${p.r}|${p.level}|${support.toFixed(3)}`;
       const existing = this.entries.get(p.id);
-      if (existing?.key === key) continue;
+      if (existing?.key === key) {
+        // Only the rotation changed: ease the existing mesh around instead of rebuilding.
+        if (existing.rot !== p.rot) {
+          const target = rotToYaw(p.rot);
+          let d = (target - existing.yaw) % TAU;
+          if (d > Math.PI) d -= TAU;
+          if (d < -Math.PI) d += TAU;
+          existing.rot = p.rot;
+          existing.fromYaw = existing.yaw;
+          existing.toYaw = existing.yaw + d;
+          existing.turnT = 0;
+        }
+        continue;
+      }
       if (existing) this.pieces.remove(existing.view.group);
       const view = this.factory.create(p.type);
       this.place(view.group, p);
       view.setSupport(support);
       this.pieces.add(view.group);
-      this.entries.set(p.id, p.type === 'goal' ? { key, view, goalHex: { q: p.q, r: p.r } } : { key, view });
+      const yaw = rotToYaw(p.rot);
+      const base = { key, rot: p.rot, yaw, fromYaw: yaw, toYaw: yaw, turnT: TURN_MS, view };
+      this.entries.set(p.id, p.type === 'goal' ? { ...base, goalHex: { q: p.q, r: p.r } } : base);
       if (p.type === 'goal') this.boardMesh.setTileHidden(p, true);
     }
     for (const [id, e] of this.entries) {
@@ -134,6 +204,46 @@ export class GameScene {
     const w = hexToWorld(p, p.level);
     obj.position.set(w.x, w.y, w.z);
     obj.rotation.y = rotToYaw(p.rot);
+  }
+
+  /** Mark the active piece with the glowing ring (null = none). Call after syncPieces. */
+  setActive(p: Placement | null): void {
+    this.activeId = p ? p.id : null;
+    if (!p) {
+      this.activeRing.visible = false;
+      return;
+    }
+    const w = hexToWorld(p, p.level);
+    this.activeRing.position.set(w.x, w.y + PLATE_TOP + 0.03, w.z);
+    this.activeRing.visible = true;
+  }
+
+  /** True while any piece is mid-turn (the floating button waits for it). */
+  get turning(): boolean {
+    for (const e of this.entries.values()) if (e.turnT < TURN_MS) return true;
+    return false;
+  }
+
+  /** Advance piece turn animations. Cheap: only touches entries that are turning. */
+  update(dtMs: number): void {
+    for (const e of this.entries.values()) {
+      if (e.turnT >= TURN_MS) continue;
+      e.turnT = Math.min(e.turnT + dtMs, TURN_MS);
+      const k = e.turnT / TURN_MS;
+      const eased = k * k * (3 - 2 * k);
+      e.yaw = e.fromYaw + (e.toYaw - e.fromYaw) * eased;
+      e.view.group.rotation.y = e.yaw;
+    }
+    if (this.activeRing.visible) this.activeRingMat.opacity = 0.7 + 0.15 * Math.sin(performance.now() / 300);
+  }
+
+  /** Client-pixel position of a point above the active piece, or null when none. */
+  activeScreenPos(lift = 0.4): { x: number; y: number } | null {
+    if (this.activeId === null || !this.activeRing.visible) return null;
+    const pos = this.activeRing.position;
+    this.projected.set(pos.x, pos.y + lift, pos.z).project(this.iso.camera);
+    const r = this.canvas.getBoundingClientRect();
+    return { x: r.left + ((this.projected.x + 1) / 2) * r.width, y: r.top + ((1 - this.projected.y) / 2) * r.height };
   }
 
   /** Show the ghost for a preview (or hide it with null). */
@@ -176,6 +286,8 @@ export class GameScene {
   dispose(): void {
     this.factory.dispose();
     this.boardMesh.dispose();
+    this.activeRingGeo.dispose();
+    this.activeRingMat.dispose();
     this.marble.dispose();
     this.env.dispose();
     this.pmrem.dispose();

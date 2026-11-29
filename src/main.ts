@@ -40,7 +40,10 @@ function boot(): void {
       state.rotate(1);
       updateGhost();
     },
-    onRotateCamera: (dir) => gs.iso.rotate(dir),
+    onRotateCamera: (dir) => {
+      gs.iso.rotate(dir);
+      ui.setTrayRotation(state.rotation, gs.iso.step);
+    },
     onPlay: () => play(),
     onStop: () => stop(),
   });
@@ -60,7 +63,11 @@ function boot(): void {
       return;
     }
     const pv = state.preview(hover);
-    if (pv) {
+    if (pv && state.activeId !== null && state.topPieceAt(hover)?.id === state.activeId) {
+      // Tapping the active piece turns it, so don't preview a stacked piece there.
+      gs.setGhost(null, state.all);
+      gs.setHighlight(hover, false);
+    } else if (pv) {
       gs.setGhost(pv, state.all);
       gs.setHighlight(hover, pv.problem !== null);
     } else {
@@ -73,6 +80,8 @@ function boot(): void {
 
   state.onChange(() => {
     gs.syncPieces(state.all);
+    gs.setActive(state.active);
+    ui.setTrayRotation(state.rotation, gs.iso.step);
   });
 
   function hexAt(x: number, y: number): Hex | null {
@@ -110,6 +119,7 @@ function boot(): void {
     gs.marble.clearConfetti();
     ui.hideMessage();
     hover = null;
+    state.deactivate();
     updateGhost();
     playback = new Playback(state.toLayout(), state.radius);
     setPhase('running');
@@ -139,8 +149,14 @@ function boot(): void {
   }
 
   const keys: Record<string, () => void> = {
-    q: () => gs.iso.rotate(-1),
-    e: () => gs.iso.rotate(1),
+    q: () => {
+      gs.iso.rotate(-1);
+      ui.setTrayRotation(state.rotation, gs.iso.step);
+    },
+    e: () => {
+      gs.iso.rotate(1);
+      ui.setTrayRotation(state.rotation, gs.iso.step);
+    },
     r: () => {
       if (phase === 'building') {
         state.rotate(1);
@@ -177,6 +193,8 @@ function boot(): void {
     const dtMs = Math.min(now - last, 100);
     last = now;
     gs.iso.update(dtMs);
+    gs.update(dtMs);
+    ui.setFloatingTurn(phase === 'building' && !gs.iso.animating ? gs.activeScreenPos() : null);
     if (playback) {
       if (playback.running) playback.advance(dtMs / 1000);
       const a = playback.alpha;
@@ -191,6 +209,7 @@ function boot(): void {
   requestAnimationFrame(frame);
 
   if (import.meta.env.DEV) (window as unknown as { __rw: unknown }).__rw = { state, gs, ui, play, stop };
+  ui.setTrayRotation(state.rotation, gs.iso.step);
   updateGhost();
 }
 
