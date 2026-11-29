@@ -11,12 +11,14 @@ import { pieceDef } from '../track/pieces';
 export interface BoardSetup {
   radius: number;
   fixed: readonly Placement[];
+  /** Pieces the player may place. undefined = unlimited (Free build). */
+  tray?: Readonly<Partial<Record<TrayPieceType, number>>>;
 }
 
 /** What the player has selected: a tray piece to place, or the eraser. */
 export type Tool = TrayPieceType | 'erase';
 
-export type PreviewProblem = PlacementProblem | 'fixed' | 'no-room';
+export type PreviewProblem = PlacementProblem | 'fixed' | 'no-room' | 'no-tray';
 
 /** Where a tapped hex would put the selected piece. */
 export interface Preview {
@@ -38,9 +40,35 @@ export class BuildState {
   /** The piece the player placed most recently; Turn rotates it in place. */
   activeId: string | null = null;
 
+  /** Tray limits; undefined = unlimited. */
+  readonly trayLimit: Readonly<Partial<Record<TrayPieceType, number>>> | undefined;
+
   constructor(setup: BoardSetup) {
     this.radius = setup.radius;
     this.fixedPieces = setup.fixed;
+    this.trayLimit = setup.tray;
+    // Start with a piece the level actually offers.
+    const first = (['straight', 'curve', 'drop'] as const).find((t) => this.inTray(t));
+    if (first) this.tool = first;
+  }
+
+  /** How many pieces of `type` the player has placed. */
+  placedCount(type?: TrayPieceType): number {
+    if (type === undefined) return this.placedPieces.length;
+    let n = 0;
+    for (const p of this.placedPieces) if (p.type === type) n++;
+    return n;
+  }
+
+  /** Pieces of `type` still in the tray; Infinity when the tray is unlimited. */
+  remaining(type: TrayPieceType): number {
+    if (!this.trayLimit) return Infinity;
+    return Math.max((this.trayLimit[type] ?? 0) - this.placedCount(type), 0);
+  }
+
+  /** True when the tray offers this type at all (always, when unlimited). */
+  inTray(type: TrayPieceType): boolean {
+    return !this.trayLimit || (this.trayLimit[type] ?? 0) > 0;
   }
 
   /** Pieces the player placed. */
@@ -123,9 +151,13 @@ export class BuildState {
     return this.rotation;
   }
 
-  /** True when a fixed piece (start / goal) sits on this hex. */
+  /**
+   * True when a start or goal sits on this hex: nothing may go there. Fixed
+   * track pieces don't block: pieces may stack on them (they just can't be
+   * erased or turned, since only placed pieces are ever erased or turned).
+   */
   isFixedHex(h: Hex): boolean {
-    return this.fixedPieces.some((p) => p.q === h.q && p.r === h.r);
+    return this.fixedPieces.some((p) => p.q === h.q && p.r === h.r && (p.type === 'start' || p.type === 'goal'));
   }
 
   /** What placing the selected piece on `h` would do. null when the eraser is selected. */
@@ -147,6 +179,7 @@ export class BuildState {
     if (this.isFixedHex(h)) problem = 'fixed';
     else if (level < 0) problem = 'no-room';
     else problem = board.canPlace(placement);
+    if (problem === null && this.remaining(type) <= 0) problem = 'no-tray';
     return { placement, problem };
   }
 

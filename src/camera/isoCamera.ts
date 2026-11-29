@@ -63,7 +63,7 @@ export class IsoCamera {
   private width = 1;
   private height = 1;
   private insets: Insets = { top: 0, bottom: 0 };
-  readonly boardRadius: number;
+  boardRadius: number;
 
   constructor(boardRadius: number, initialAzimuth = Math.PI / 6 + Math.PI / 2) {
     this.boardRadius = boardRadius + 1;
@@ -96,6 +96,12 @@ export class IsoCamera {
     const t = ease(this.elapsed / ROTATE_MS);
     this.azimuth = this.from + (this.to - this.from) * t;
     this.place();
+  }
+
+  /** Re-fit for a different board size (same units as the constructor argument). */
+  setBoardRadius(boardRadius: number): void {
+    this.boardRadius = boardRadius + 1;
+    this.resize(this.width, this.height, this.insets);
   }
 
   resize(width: number, height: number, insets: Insets): void {

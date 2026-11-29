@@ -18,5 +18,5 @@ export const SANDBOX: BoardSetup = { radius: SANDBOX_RADIUS, fixed: [START, GOAL
 
 /** Board setup for a level file (phase 2). */
 export function levelSetup(level: LevelFile): BoardSetup {
-  return { radius: level.radius, fixed: level.fixed };
+  return { radius: level.radius, fixed: level.fixed, tray: level.tray };
 }

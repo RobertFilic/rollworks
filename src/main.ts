@@ -3,12 +3,16 @@ import { BuildState, type Tool } from './build/buildState';
 import { Playback } from './build/playback';
 import { pickHex } from './build/pick';
 import { bindPointer } from './build/pointerInput';
-import { SANDBOX } from './build/sandbox';
+import { levelSetup, SANDBOX } from './build/sandbox';
 import { hexToWorld } from './core/hex';
-import type { Hex, MissReason } from './core/types';
+import type { Hex, LevelFile, MissReason } from './core/types';
+import { LEVELS, starsFor } from './levels';
 import { GameScene } from './render/scene';
 import { GameUI, type UiPhase } from './ui/ui';
 import { initLang, type StringKey } from './ui/i18n';
+import { HomeScreen } from './ui/home';
+import { recordStars } from './ui/progress';
+import { formatHash, parseHash, sameRoute, type Route } from './ui/route';
 
 
 const MISS_KEYS: Record<MissReason, StringKey> = {
@@ -25,7 +29,10 @@ function boot(): void {
   canvas.id = 'game';
   root.append(canvas);
 
-  const state = new BuildState(SANDBOX);
+  let state = new BuildState(SANDBOX);
+  let level: LevelFile | null = null;
+  let route: Route | null = null;
+  let winTimer = 0;
   let phase: UiPhase = 'building';
   let playback: Playback | null = null;
   let hover: Hex | null = null;
@@ -46,15 +53,26 @@ function boot(): void {
     },
     onPlay: () => play(),
     onStop: () => stop(),
+    onHome: () => go({ kind: 'home' }),
+    onResetPieces: () => {
+      if (phase !== 'building') return;
+      state.clear();
+      updateGhost();
+    },
+    onNext: () => {
+      const next = level ? LEVELS[LEVELS.findIndex((l) => l.id === level!.id) + 1] : undefined;
+      go(next ? { kind: 'level', id: next.id } : { kind: 'home' });
+    },
+    onRetry: () => stop(),
+  });
+
+  const home = new HomeScreen(root, {
+    onLevel: (id) => go({ kind: 'level', id }),
+    onFree: () => go({ kind: 'free' }),
   });
 
   const gs = new GameScene(canvas, state.radius, () => ui.insets());
-  gs.syncPieces(state.all);
-
-  const goalPos = (() => {
-    const g = state.fixed.find((p) => p.type === 'goal');
-    return g ? hexToWorld(g, g.level) : { x: 0, y: 0, z: 0 };
-  })();
+  let goalPos = { x: 0, y: 0, z: 0 };
 
   function updateGhost(): void {
     if (phase !== 'building' || !hover) {
@@ -78,11 +96,63 @@ function boot(): void {
     }
   }
 
-  state.onChange(() => {
+  /** Swap in a fresh BuildState for a level (or the sandbox) and rebuild the board. */
+  function openBoard(next: BuildState, lv: LevelFile | null): void {
+    window.clearTimeout(winTimer);
+    playback = null;
+    phase = 'building';
+    hover = null;
+    state = next;
+    level = lv;
+    const g = state.fixed.find((p) => p.type === 'goal');
+    goalPos = g ? hexToWorld(g, g.level) : { x: 0, y: 0, z: 0 };
+    state.onChange(() => {
+      gs.syncPieces(state.all);
+      gs.setActive(state.active);
+      ui.setTray(state);
+      ui.setTrayRotation(state.rotation, gs.iso.step);
+    });
+    gs.setBoard(state.radius);
     gs.syncPieces(state.all);
-    gs.setActive(state.active);
+    gs.setActive(null);
+    ui.setPhase('building');
+    ui.setLevel(lv ? { order: lv.order, name: lv.name } : null);
+    ui.setTool(state.tool);
+    ui.setTray(state);
     ui.setTrayRotation(state.rotation, gs.iso.step);
-  });
+    gs.resize();
+    updateGhost();
+  }
+
+  function apply(r: Route): void {
+    if (route && sameRoute(route, r)) return;
+    route = r;
+    if (r.kind === 'home') {
+      window.clearTimeout(winTimer);
+      playback = null;
+      gs.marble.hideMarble();
+      ui.hideWin();
+      home.show();
+      return;
+    }
+    const lv = r.kind === 'level' ? (LEVELS.find((l) => l.id === r.id) ?? null) : null;
+    openBoard(new BuildState(lv ? levelSetup(lv) : SANDBOX), lv);
+    home.hide();
+  }
+
+  /** Navigate: update the URL hash (a history entry) and show the route. */
+  function go(r: Route): void {
+    if (route && sameRoute(route, r)) return;
+    try {
+      history.pushState(null, '', location.pathname + location.search + formatHash(r));
+    } catch {
+      /* some embeds forbid it; the screen still changes */
+    }
+    apply(r);
+  }
+  const fromHash = (): void => apply(parseHash(location.hash, LEVELS.map((l) => l.id)));
+  window.addEventListener('hashchange', fromHash);
+  window.addEventListener('popstate', fromHash);
 
   function hexAt(x: number, y: number): Hex | null {
     const ray = gs.rayAt(x, y);
@@ -118,6 +188,8 @@ function boot(): void {
     gs.marble.hideTrail();
     gs.marble.clearConfetti();
     ui.hideMessage();
+    ui.hideWin();
+    window.clearTimeout(winTimer);
     hover = null;
     state.deactivate();
     updateGhost();
@@ -132,6 +204,8 @@ function boot(): void {
     gs.marble.hideMarble();
     gs.marble.clearConfetti();
     ui.hideMessage();
+    ui.hideWin();
+    window.clearTimeout(winTimer);
     playback = null;
     setPhase('building');
   }
@@ -140,7 +214,16 @@ function boot(): void {
     setPhase('finished');
     if (pb.outcome === 'goal') {
       gs.marble.burst(goalPos.x, goalPos.y + 0.3, goalPos.z);
-      ui.showMessage('win', 'win');
+      if (level) {
+        const lv = level;
+        const stars = starsFor(lv, true, state.placedCount());
+        recordStars(lv.id, stars);
+        const hasNext = LEVELS.findIndex((l) => l.id === lv.id) < LEVELS.length - 1;
+        // Let the confetti be seen before the card covers the board.
+        winTimer = window.setTimeout(() => ui.showWin({ stars, hasNext }), 900);
+      } else {
+        ui.showMessage('win', 'win');
+      }
     } else {
       gs.marble.showTrail(pb.trail, pb.trailCount);
       const reason = pb.missReason;
@@ -158,7 +241,7 @@ function boot(): void {
       ui.setTrayRotation(state.rotation, gs.iso.step);
     },
     r: () => {
-      if (phase === 'building') {
+      if (phase === 'building' && route?.kind !== 'home') {
         state.rotate(1);
         updateGhost();
       }
@@ -172,7 +255,8 @@ function boot(): void {
     },
   };
   function selectTool(tool: Tool): void {
-    if (phase !== 'building') return;
+    if (phase !== 'building' || route?.kind === 'home') return;
+    if (tool !== 'erase' && (!state.inTray(tool) || state.remaining(tool) <= 0)) return;
     state.setTool(tool);
     ui.setTool(tool);
     updateGhost();
@@ -203,14 +287,25 @@ function boot(): void {
       if (phase === 'running' && !playback.running) finish(playback);
     }
     gs.marble.update(dtMs / 1000);
-    gs.render();
+    if (route?.kind !== 'home') gs.render();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  if (import.meta.env.DEV) (window as unknown as { __rw: unknown }).__rw = { state, gs, ui, play, stop };
-  ui.setTrayRotation(state.rotation, gs.iso.step);
-  updateGhost();
+  if (import.meta.env.DEV) {
+    const hook = {
+      gs,
+      ui,
+      play,
+      stop,
+      openLevel: (id: string) => go({ kind: 'level', id }),
+      openFree: () => go({ kind: 'free' }),
+      home: () => go({ kind: 'home' }),
+    };
+    Object.defineProperty(hook, 'state', { get: () => state, enumerable: true });
+    (window as unknown as { __rw: unknown }).__rw = hook;
+  }
+  fromHash();
 }
 
 boot();
