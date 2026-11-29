@@ -20,7 +20,10 @@ Type: `LevelFile` in `src/core/types.ts`. Files: `src/levels/data/<world>-<order
 }
 ```
 
+World 2 levels may add `"terrain": [{"q":1,"r":0,"kind":"water"}, {"q":0,"r":1,"kind":"rock","height":2}, {"q":2,"r":-1,"kind":"void"}]`.
+
 Rules
+- Solution pieces must be buildable by tapping: each sits at `Board.firstFreeLevel` given terrain, fixed pieces and the solution pieces before it.
 - `fixed` holds exactly one `start` and one `goal`.
 - `fixed + solution` must reach the goal in the simulation. QA replays it on every change.
 - `solution` must fit inside `tray` counts and on the board.

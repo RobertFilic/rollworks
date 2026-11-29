@@ -7,6 +7,10 @@ export const PIECE_COLORS: Readonly<Record<PieceType, number>> = {
   straight: 0x3aa0ff,
   curve: 0xffa31a,
   drop: 0xa86bff,
+  lift: 0x16c4b2,
+  cannon: 0xf2634f,
+  catcher: 0x9bd62e,
+  trampoline: 0xff4fc8,
 };
 
 export const COLORS = {
@@ -23,6 +27,20 @@ export const COLORS = {
   ghostBad: 0xff3b3b,
   highlight: 0xffffff,
   trail: 0xffffff,
+  barrel: 0x3a3f6b,
+  trampolinePad: 0x2a3a9a,
+  trampolineArrow: 0xffe14a,
+  spring: 0xe8eefc,
+  glass: 0xcdf3ff,
+  water: 0x3fa7ff,
+  waterBed: 0xf1dca0,
+  voidTop: 0x6a5a9e,
+  voidBottom: 0x120d24,
+  rockStone: [0xa89a8a, 0x9b8c7c] as const,
+  rockEarth: [0xb08a62, 0x9f7a54] as const,
+  rockGrass: 0x8fdc7a,
+  wallBrick: [0xd9a38c, 0xc98f78] as const,
+  wallTop: 0xe9dcd0,
   confetti: [0xff5a7a, 0xffd23f, 0x3aa0ff, 0x3ccf6e, 0xa86bff, 0xffa31a] as const,
 } as const;
 

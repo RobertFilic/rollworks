@@ -4,8 +4,8 @@
  * (placement rules) and the simulation (seams between pieces).
  */
 import { LEVEL_HEIGHT } from '../core/constants';
-import { hexDistance, localToWorld, neighbor, opposite, rotateSide, sideMidpoint } from '../core/hex';
-import type { Hex, Layout, PieceDef, Placement, PortDef, Side, Vec3 } from '../core/types';
+import { hexDistance, hexKey, localToWorld, neighbor, opposite, rotateSide, sideMidpoint } from '../core/hex';
+import type { Hex, Layout, PieceDef, Placement, PortDef, Side, TerrainTile, Vec3 } from '../core/types';
 import { pieceDef } from './pieces';
 
 /** Highest base level a piece may sit on. */
@@ -23,7 +23,14 @@ export interface WorldPort {
   pos: Vec3;
 }
 
-export type PlacementProblem = 'overlap' | 'out-of-bounds' | 'too-high' | 'below-ground' | 'duplicate-id';
+export type PlacementProblem =
+  | 'overlap'
+  | 'out-of-bounds'
+  | 'too-high'
+  | 'below-ground'
+  | 'duplicate-id'
+  /** On water or a gap, or sunk into a hill. */
+  | 'terrain';
 
 const cellKey = (q: number, r: number, level: number) => `${q},${r},${level}`;
 const portKey = (q: number, r: number, level: number, side: Side) => `${q},${r},${level},${side}`;
@@ -33,6 +40,7 @@ export class Board {
   private readonly byId = new Map<string, Placement>();
   private readonly cells = new Map<string, string>();
   private readonly ports = new Map<string, WorldPort>();
+  private readonly terrain = new Map<string, TerrainTile>();
 
   /** @param radius board size; pieces outside it are reported by `problems`. */
   constructor(
@@ -40,6 +48,7 @@ export class Board {
     readonly radius: number = Infinity,
   ) {
     this.pieces = layout.pieces;
+    for (const t of layout.terrain ?? []) this.terrain.set(hexKey(t), t);
     for (const p of layout.pieces) {
       this.byId.set(p.id, p);
       const def = pieceDef(p.type);
@@ -59,6 +68,19 @@ export class Board {
     return this.byId.get(id);
   }
 
+  /** Special ground on a hex, if any. */
+  terrainAt(h: Hex): TerrainTile | undefined {
+    return this.terrain.get(hexKey(h));
+  }
+
+  /** Lowest level a piece may sit at on this hex: a hill's height, 0 on grass, null on water or a gap. */
+  groundLevel(h: Hex): number | null {
+    const t = this.terrain.get(hexKey(h));
+    if (!t) return 0;
+    if (t.kind === 'rock') return Math.max(1, t.height ?? 1);
+    return null;
+  }
+
   /** The piece occupying a cell, if any. */
   at(h: Hex, level: number): Placement | undefined {
     const id = this.cells.get(cellKey(h.q, h.r, level));
@@ -76,7 +98,9 @@ export class Board {
 
   /** Lowest free level on a hex at or above `from` that fits a piece of `height`. */
   firstFreeLevel(h: Hex, height: number, from = 0): number {
-    for (let level = from; level <= MAX_LEVEL; level++) {
+    const ground = this.groundLevel(h);
+    if (ground === null) return -1;
+    for (let level = Math.max(from, ground); level <= MAX_LEVEL; level++) {
       let free = true;
       for (let l = level; l < level + height; l++) {
         if (this.cells.has(cellKey(h.q, h.r, l))) {
@@ -94,6 +118,8 @@ export class Board {
     if (hexDistance(candidate, { q: 0, r: 0 }) > this.radius) return 'out-of-bounds';
     if (candidate.level < 0) return 'below-ground';
     if (candidate.level > MAX_LEVEL) return 'too-high';
+    const ground = this.groundLevel(candidate);
+    if (ground === null || candidate.level < ground) return 'terrain';
     const def = pieceDef(candidate.type);
     for (let l = candidate.level; l < candidate.level + def.height; l++) {
       const id = this.cells.get(cellKey(candidate.q, candidate.r, l));
@@ -117,6 +143,7 @@ export class Board {
       if (hexDistance(p, { q: 0, r: 0 }) > this.radius) problem = 'out-of-bounds';
       else if (p.level < 0) problem = 'below-ground';
       else if (p.level > MAX_LEVEL) problem = 'too-high';
+      else if (this.groundLevel(p) === null || p.level < (this.groundLevel(p) ?? 0)) problem = 'terrain';
       else {
         for (let l = p.level; l < p.level + def.height; l++) {
           if (this.cells.get(cellKey(p.q, p.r, l)) !== p.id) problem = 'overlap';

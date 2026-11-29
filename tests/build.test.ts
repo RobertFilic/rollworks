@@ -407,3 +407,58 @@ describe('progress', () => {
     expect(bestStars('x-1')).toBe(3);
   });
 });
+
+describe('terrain in the builder', () => {
+  const setup = {
+    radius: 3,
+    fixed: [] as Placement[],
+    terrain: [
+      { q: 1, r: 0, kind: 'water' as const },
+      { q: 0, r: 1, kind: 'void' as const },
+      { q: -1, r: 0, kind: 'rock' as const, height: 2 },
+      { q: -2, r: 1, kind: 'rock' as const, height: 3, style: 'wall' as const },
+    ],
+  };
+
+  it('refuses water and gaps', () => {
+    const s = new BuildState(setup);
+    expect(s.preview({ q: 1, r: 0 })!.problem).not.toBeNull();
+    expect(s.place({ q: 1, r: 0 })).toBeNull();
+    expect(s.place({ q: 0, r: 1 })).toBeNull();
+    expect(s.placed).toHaveLength(0);
+  });
+
+  it('lands on top of a hill or wall', () => {
+    const s = new BuildState(setup);
+    expect(s.place({ q: -1, r: 0 })).toMatchObject({ level: 2 });
+    expect(s.place({ q: -2, r: 1 })).toMatchObject({ level: 3 });
+    // A second piece stacks above the first.
+    s.deactivate();
+    expect(s.place({ q: -1, r: 0 })).toMatchObject({ level: 3 });
+  });
+
+  it('turning a piece on a hill keeps it there, and toLayout carries terrain', () => {
+    const s = new BuildState(setup);
+    s.place({ q: -1, r: 0 });
+    s.rotate(1);
+    expect(s.active).toMatchObject({ level: 2, rot: 1 });
+    expect(s.toLayout().terrain).toEqual(setup.terrain);
+    expect(s.board().groundLevel({ q: -1, r: 0 })).toBe(2);
+  });
+
+  it('picking hits hilltops', () => {
+    const s = new BuildState(setup);
+    const top = 2 * 0.5 - 0.1;
+    // Straight down onto the hill's top surface from a slanted ray.
+    const c = hexToWorld({ q: -1, r: 0 });
+    const dir = { x: 0.5, y: -0.7, z: 0.5 };
+    const t = 10;
+    const origin = { x: c.x - dir.x * t, y: top - dir.y * t, z: c.z - dir.z * t };
+    expect(pickHex(origin, dir, s.board(), s.radius)).toEqual({ q: -1, r: 0 });
+  });
+
+  it('level setups copy terrain', () => {
+    const lv = { ...LEVELS[0]!, terrain: setup.terrain };
+    expect(levelSetup(lv).terrain).toEqual(setup.terrain);
+  });
+});

@@ -7,6 +7,10 @@ const DICT = {
     straight: 'Straight',
     curve: 'Curve',
     drop: 'Drop',
+    lift: 'Lift',
+    cannon: 'Cannon',
+    catcher: 'Catcher',
+    trampoline: 'Trampoline',
     erase: 'Eraser',
     turnPiece: 'Turn',
     turnActive: 'Turn this piece',
@@ -21,6 +25,8 @@ const DICT = {
     missBack: 'Almost! The marble rolled back.',
     missOut: 'Almost! The marble left the board.',
     missStart: 'Almost! Connect a track to the start first.',
+    missSplash: 'Splash! The marble fell in the water.',
+    missWall: 'Bonk! It hit a hill.',
     language: 'Language',
     hintStart: 'Pick a piece, then tap a tile!',
     levels: 'Levels',
@@ -32,12 +38,19 @@ const DICT = {
     levelWord: 'Level',
     starsWord: 'stars',
     pickLevel: 'Pick a level!',
+    world1: 'Meadow',
+    world2: 'Wild Valley',
+    worldWord: 'World',
   },
   sl: {
     title: 'Rollworks',
     straight: 'Ravno',
     curve: 'Ovinek',
     drop: 'Padec',
+    lift: 'Dvigalo',
+    cannon: 'Top',
+    catcher: 'Lovilec',
+    trampoline: 'Trampolin',
     erase: 'Radirka',
     turnPiece: 'Zavrti',
     turnActive: 'Zavrti ta del',
@@ -52,6 +65,8 @@ const DICT = {
     missBack: 'Skoraj! Kroglica se je skotalila nazaj.',
     missOut: 'Skoraj! Kroglica je zapustila ploščo.',
     missStart: 'Skoraj! Najprej poveži progo s startom.',
+    missSplash: 'Pljusk! Frnikola je padla v vodo.',
+    missWall: 'Bonk! Zadela je hrib.',
     language: 'Jezik',
     hintStart: 'Izberi del, nato se dotakni ploščice!',
     levels: 'Stopnje',
@@ -63,6 +78,9 @@ const DICT = {
     levelWord: 'Stopnja',
     starsWord: 'zvezdice',
     pickLevel: 'Izberi stopnjo!',
+    world1: 'Travnik',
+    world2: 'Divja dolina',
+    worldWord: 'Svet',
   },
 } as const;
 
@@ -98,6 +116,12 @@ export function setLang(l: Lang): void {
 
 export function onLangChange(fn: (l: Lang) => void): void {
   listeners.push(fn);
+}
+
+/** Name of a world, e.g. 1 -> Meadow. Unknown worlds fall back to "World n". */
+export function worldName(n: number): string {
+  const key = `world${n}`;
+  return key in DICT[lang] ? DICT[lang][key as StringKey] : `${DICT[lang].worldWord} ${n}`;
 }
 
 export function t(key: StringKey): string {

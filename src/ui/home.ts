@@ -2,7 +2,7 @@
 import type { LevelFile } from '../core/types';
 import { LEVELS } from '../levels';
 import { ICONS, starSvg } from './icons';
-import { getLang, onLangChange, setLang, t } from './i18n';
+import { getLang, onLangChange, setLang, t, worldName } from './i18n';
 import { bestStars } from './progress';
 
 export interface HomeHandlers {
@@ -12,7 +12,7 @@ export interface HomeHandlers {
 
 export class HomeScreen {
   readonly root = document.createElement('div');
-  private readonly grid = document.createElement('div');
+  private readonly worlds = document.createElement('div');
   private readonly title = document.createElement('h1');
   private readonly sub = document.createElement('p');
   private readonly langBtn = document.createElement('button');
@@ -31,10 +31,9 @@ export class HomeScreen {
     this.langBtn.addEventListener('click', () => setLang(getLang() === 'en' ? 'sl' : 'en'));
     this.title.className = 'home-title';
     this.sub.className = 'home-sub';
-    this.grid.className = 'home-grid';
     const inner = document.createElement('div');
     inner.className = 'home-inner';
-    inner.append(this.title, this.sub, this.grid);
+    inner.append(this.title, this.sub, this.worlds);
     this.root.append(this.langBtn, inner);
     parent.append(this.root);
     onLangChange(() => this.render());
@@ -63,8 +62,21 @@ export class HomeScreen {
     this.title.textContent = t('title');
     this.sub.textContent = t('pickLevel');
     const lang = getLang();
-    const cards: HTMLElement[] = [];
-    for (const level of this.levels) {
+    const sections: HTMLElement[] = [];
+    const byWorld = new Map<number, LevelFile[]>();
+    for (const level of this.levels) byWorld.set(level.world, [...(byWorld.get(level.world) ?? []), level]);
+    for (const [world, levels] of [...byWorld].sort((a, b) => a[0] - b[0])) {
+      const head = document.createElement('h2');
+      head.className = 'home-world';
+      head.textContent = worldName(world);
+      const small = document.createElement('small');
+      small.textContent = `${t('worldWord')} ${world}`;
+      head.append(small);
+      const grid = document.createElement('div');
+      grid.className = 'home-grid';
+      grid.dataset.world = String(world);
+      sections.push(head, grid);
+      for (const level of levels) {
       const stars = bestStars(level.id);
       const b = document.createElement('button');
       b.type = 'button';
@@ -82,7 +94,8 @@ export class HomeScreen {
       row.innerHTML = [1, 2, 3].map((i) => starSvg(i <= stars)).join('');
       b.append(num, name, row);
       b.addEventListener('click', () => this.handlers.onLevel(level.id));
-      cards.push(b);
+      grid.append(b);
+    }
     }
     const free = document.createElement('button');
     free.type = 'button';
@@ -94,7 +107,10 @@ export class HomeScreen {
     label.textContent = t('freeBuild');
     free.append(label);
     free.addEventListener('click', () => this.handlers.onFree());
-    cards.push(free);
-    this.grid.replaceChildren(...cards);
+    const freeBox = document.createElement('div');
+    freeBox.className = 'home-grid home-free';
+    freeBox.append(free);
+    sections.push(freeBox);
+    this.worlds.replaceChildren(...sections);
   }
 }

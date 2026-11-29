@@ -1,0 +1,137 @@
+{
+  "format": 1,
+  "id": "w2-02",
+  "world": 2,
+  "order": 2,
+  "name": {
+    "en": "Over the Pond",
+    "sl": "Čez ribnik"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "water"
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 2,
+      "r": -1,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "straight": 2,
+    "curve": 1,
+    "cannon": 1,
+    "catcher": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "curve",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s2",
+      "type": "cannon",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s3",
+      "type": "catcher",
+      "q": 2,
+      "r": 1,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s4",
+      "type": "straight",
+      "q": 2,
+      "r": 0,
+      "level": 0,
+      "rot": 5
+    }
+  ],
+  "par": 4
+}

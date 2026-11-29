@@ -11,13 +11,21 @@ import './ui.css';
  * Per-icon correction so a tray icon matches the piece as it appears on screen.
  * A ground direction at world angle θ shows on screen (clockwise from right) at
  * θ + azimuth, and the camera starts at azimuth 120°. At rot 0 the pieces show:
- * straight 90°/270°, curve 90°/210°, drop running toward 270°. The SVGs are drawn
- * as straight 0°/180°, curve 180°/60°, drop arrow → 0°, hence these offsets.
+ * straight 90°/270°, curve 90°/210°, drop running toward 270°, lift/cannon/catcher
+ * outputs toward 90°. The SVGs are drawn as straight 0°/180°, curve 180°/60°,
+ * drop arrow → 0°, machines output → 0°, hence these offsets.
  */
-const ICON_OFFSET_DEG: Record<'straight' | 'curve' | 'drop', number> = {
+const ICON_OFFSET_DEG: Record<TrayPieceType, number> = {
   straight: 90,
   curve: 30,
   drop: 270,
+  // Lift, cannon and catcher all run / fire / output toward side 0 (ground angle -30°,
+  // screen 90° at rot 0). Their SVGs point right (0°), so the offset is 90.
+  lift: 90,
+  cannon: 90,
+  catcher: 90,
+  // Trampoline: arrow on the pad points toward side 0, like the machines above.
+  trampoline: 90,
 };
 
 export interface UiHandlers {
@@ -72,6 +80,7 @@ export class GameUI {
   private readonly homeBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly levelLabel = el('div', 'ui-level');
+  private readonly tools = el('div', 'ui-tools');
   private readonly badges = new Map<Tool, HTMLElement>();
   private readonly win = el('div', 'ui-win');
   private winInfo: WinInfo | null = null;
@@ -91,7 +100,7 @@ export class GameUI {
     this.top.append(this.homeBtn, this.langBtn, el('div', 'ui-spacer'), camL, camR, this.levelLabel);
 
     // Dock: tool row + play.
-    const tools = el('div', 'ui-tools');
+    const tools = this.tools;
     for (const type of TRAY_PIECES) tools.append(this.toolButton(type));
     tools.append(this.toolButton('erase'));
     this.rotateBtn = this.iconButton('turnPiece', 'turnPiece', () => handlers.onRotatePiece(), true);
@@ -183,10 +192,12 @@ export class GameUI {
 
   /** Show/hide tray buttons and count badges from the build state. Cheap; call on every change. */
   setTray(state: BuildState): void {
+    let shown = 0;
     for (const [tool, b] of this.toolButtons) {
       if (tool === 'erase') continue;
       const type = tool as TrayPieceType;
       b.hidden = !state.inTray(type);
+      if (!b.hidden) shown++;
       const left = state.remaining(type);
       const badge = this.badges.get(tool);
       if (badge) {
@@ -195,6 +206,8 @@ export class GameUI {
       }
       b.classList.toggle('empty', left <= 0);
     }
+    // Up to 3 piece types fit one row with eraser and turn; 4-6 wrap into two rows of 4; 7 (+eraser +turn = 9) go in 5 columns.
+    this.tools.dataset.rows = shown > 6 ? '3' : shown > 3 ? '2' : '1';
     this.resetBtn.hidden = state.trayLimit === undefined;
   }
 

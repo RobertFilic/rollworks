@@ -106,3 +106,48 @@ describe('board', () => {
     expect(linked).toBe(1);
   });
 });
+
+describe('terrain', () => {
+  const pl = (id: string, type: Placement['type'], q: number, r: number, level = 0): Placement => ({ id, type, q, r, level, rot: 0 });
+  const terrain = [
+    { q: 1, r: 0, kind: 'water' as const },
+    { q: 2, r: 0, kind: 'void' as const },
+    { q: 0, r: 1, kind: 'rock' as const, height: 2 },
+  ];
+
+  it('blocks water and gaps, and lifts pieces onto hills', () => {
+    const b = new Board({ pieces: [], terrain }, 4);
+    expect(b.canPlace(pl('a', 'straight', 1, 0))).toBe('terrain');
+    expect(b.canPlace(pl('a', 'straight', 2, 0))).toBe('terrain');
+    expect(b.firstFreeLevel({ q: 1, r: 0 }, 1)).toBe(-1);
+    expect(b.firstFreeLevel({ q: 0, r: 1 }, 1)).toBe(2);
+    expect(b.canPlace(pl('a', 'straight', 0, 1, 1))).toBe('terrain');
+    expect(b.canPlace(pl('a', 'straight', 0, 1, 2))).toBeNull();
+    expect(new Board({ pieces: [pl('a', 'straight', 1, 0)], terrain }).problems().get('a')).toBe('terrain');
+  });
+});
+
+describe('machines', () => {
+  it('cannon lands its marble at the catcher mouth three hexes ahead', async () => {
+    const { PIECES, CATCHER_MOUTH, CANNON_MUZZLE } = await import('../src/track/pieces');
+    const { GRAVITY } = await import('../src/core/constants');
+    const path = PIECES.cannon.paths[0]!;
+    const v = path.launch!;
+    // Solve the flight to the catcher mouth height and check the horizontal distance.
+    const dy = CATCHER_MOUTH - CANNON_MUZZLE;
+    const t = (v.y + Math.sqrt(v.y * v.y - 2 * GRAVITY * dy)) / GRAVITY;
+    const target = hexToWorld(neighbor(neighbor(neighbor({ q: 0, r: 0 }, 0), 0), 0));
+    close(v.x * t, target.x);
+    close(v.z * t, target.z);
+  });
+
+  it('lift rises two levels and has no zero-length segments', () => {
+    const pts = PIECES.lift.paths[0]!.points;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeGreaterThan(1e-6);
+    }
+    expect(pts[pts.length - 1]!.y - pts[0]!.y).toBeCloseTo(1.0, 9);
+  });
+});

@@ -4,7 +4,7 @@
  * the top surfaces of existing stacks (highest first), then the ground.
  */
 import { LEVEL_HEIGHT } from '../core/constants';
-import { hexDistance, hexKey, worldToHex } from '../core/hex';
+import { hexDistance, hexesInRadius, hexKey, worldToHex } from '../core/hex';
 import type { Hex, Vec3 } from '../core/types';
 import type { Board } from '../track/board';
 import { pieceDef } from '../track/pieces';
@@ -16,6 +16,10 @@ export const RIM_HEIGHT = 0.14;
 export function stackTopY(level: number, height: number): number {
   return (level + height - 1) * LEVEL_HEIGHT + RIM_HEIGHT;
 }
+
+/** Ground tile top (matches the board mesh) and the top surface of a rock `height` levels tall. */
+export const GROUND_TOP = -0.1;
+export const rockTopY = (height: number): number => height * LEVEL_HEIGHT + GROUND_TOP;
 
 /** Where a ray crosses the horizontal plane y = `y`, or null if parallel/behind. */
 export function rayAtHeight(origin: Vec3, dir: Vec3, y: number): Vec3 | null {
@@ -32,6 +36,14 @@ export function pickHex(origin: Vec3, dir: Vec3, board: Board, radius: number): 
   for (const p of board.pieces) {
     const y = stackTopY(p.level, pieceDef(p.type).height);
     const k = hexKey(p);
+    if ((tops.get(k) ?? -Infinity) < y) tops.set(k, y);
+  }
+  // Hilltops and wall tops are surfaces too.
+  for (const h of hexesInRadius(radius)) {
+    const t = board.terrainAt(h);
+    if (t?.kind !== 'rock') continue;
+    const y = rockTopY(Math.max(1, t.height ?? 1));
+    const k = hexKey(h);
     if ((tops.get(k) ?? -Infinity) < y) tops.set(k, y);
   }
   const planes = [...new Set(tops.values())].sort((a, b) => b - a);

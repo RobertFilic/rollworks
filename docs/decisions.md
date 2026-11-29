@@ -15,3 +15,10 @@ One line each, newest last. Agents read this before every task.
 - 2026-11-29 — All levels unlocked during playtests. *Why:* kids test any level; unlock order is decided after playtests.
 - 2026-11-29 — A level solution must be buildable by tapping: each piece sits at the lowest free level on its hex. Enforced by tests. *Why:* the simulator accepts floating pieces, kids can't build them.
 - 2026-11-29 — Stacking is allowed on fixed track pieces (not on start or goal). *Why:* levels use fixed "piers" to teach raised track.
+- 2026-11-29 — Director asked for a harder world 2 with lifts, terrain (hills, water, gaps) and Incredible-Machine-style mechanics. Overrides "max 3 tray types until the phase 2 gate". *Why:* director's call.
+- 2026-11-29 — World 2 machines: lift (powered, +2 levels), cannon (fixed arc, lands 3 hexes ahead), catcher (funnel). Fixed cannon range instead of adjustable power. *Why:* kids aim by placement; one rule to learn.
+- 2026-11-29 — Terrain: water, void, rock (height in levels); lives in Layout so Board and sim share it. *Why:* one source of truth for what's buildable and what the marble hits.
+- 2026-11-29 — GRAVITY moved to core constants. *Why:* cannon aim is computed from it.
+- 2026-11-29 — Rock tiles get an optional `style: 'wall'` (looks only). Walls of different heights are a world-2 puzzle element. *Why:* director asked for walls of varying height.
+- 2026-11-29 — Cannon arc: 1.25 s flight; clears walls ≤ 2 levels above its base on both crossed hexes, crashes into ≥ 3. Cannon feed ramp is powered (1.8) instead of a hidden sim rule. *Why:* physics lead found the first arc didn't match the spec and slow marbles rolled back.
+- 2026-11-29 — Trampoline: fixed bounce (2 hexes ahead, 1 level up), not physical reflection. *Why:* kids aim by placement; a realistic bounce depends on arrival speed and angle and can't be planned.

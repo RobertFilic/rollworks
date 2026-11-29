@@ -18,3 +18,12 @@ export const SIM_DT = 1 / SIM_HZ;
 
 /** Hard cap on a run: 60 seconds of game time. */
 export const SIM_MAX_TICKS = SIM_HZ * 60;
+
+/** Gravity, world units / s². Shared by the simulation and the cannon's aim. */
+export const GRAVITY = 9;
+
+/** Height of a water surface above ground level 0 (water sits slightly sunken). */
+export const WATER_LEVEL = -0.08;
+
+/** A marble that falls into a gap ends its run once it is this far below ground. */
+export const VOID_DEPTH = -2;
