@@ -70,7 +70,7 @@ export class GameScene {
   readonly iso: IsoCamera;
   readonly marble: MarbleView;
   private readonly factory = new PieceMeshFactory();
-  private readonly boardMesh: BoardMesh;
+  private boardMesh: BoardMesh;
   private readonly pieces = new Group();
   private readonly entries = new Map<string, Entry>();
   private readonly ghosts = new Map<string, PieceView>();
@@ -88,7 +88,7 @@ export class GameScene {
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    readonly boardRadius: number,
+    boardRadius: number,
     private readonly getInsets: () => Insets,
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -107,8 +107,8 @@ export class GameScene {
     this.sun.position.set(-8, 14, 6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
-    const s = boardRadius * 1.9 + 2;
-    Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 50 });
+    Object.assign(this.sun.shadow.camera, { near: 1, far: 50 });
+    this.fitShadow(boardRadius);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target);
@@ -150,6 +150,35 @@ export class GameScene {
 
     this.iso = new IsoCamera(boardRadius * Math.sqrt(3));
     this.resize();
+  }
+
+  private fitShadow(boardRadius: number): void {
+    const s = boardRadius * 1.9 + 2;
+    const cam = this.sun.shadow.camera;
+    Object.assign(cam, { left: -s, right: s, top: s, bottom: -s });
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Switch to a board of another size: frees the old ground, drops every piece
+   * view and re-fits the camera. The shared piece factory and marble are kept.
+   */
+  setBoard(boardRadius: number): void {
+    for (const e of this.entries.values()) this.pieces.remove(e.view.group);
+    this.entries.clear();
+    this.scene.remove(this.boardMesh.group);
+    this.boardMesh.dispose();
+    this.boardMesh = new BoardMesh(boardRadius);
+    this.scene.add(this.boardMesh.group);
+    this.activeId = null;
+    this.activeRing.visible = false;
+    if (this.activeGhost) this.activeGhost.group.visible = false;
+    this.activeGhost = null;
+    this.marble.hideMarble();
+    this.marble.hideTrail();
+    this.marble.clearConfetti();
+    this.fitShadow(boardRadius);
+    this.iso.setBoardRadius(boardRadius * Math.sqrt(3));
   }
 
   resize(): void {

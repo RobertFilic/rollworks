@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { BuildState } from '../src/build/buildState';
 import { Playback, MAX_STEPS_PER_FRAME, type SimLike } from '../src/build/playback';
 import { pickHex, stackTopY } from '../src/build/pick';
-import { SANDBOX } from '../src/build/sandbox';
+import { levelSetup, SANDBOX } from '../src/build/sandbox';
+import { LEVELS, starsFor } from '../src/levels';
+import { bestStars, recordStars } from '../src/ui/progress';
+import { formatHash, parseHash } from '../src/ui/route';
 import { fitView } from '../src/camera/isoCamera';
 import { hexToWorld } from '../src/core/hex';
 import { SIM_DT } from '../src/core/constants';
-import type { MarbleState } from '../src/core/types';
+import type { MarbleState, Placement, TrayPieceType } from '../src/core/types';
 import { Board } from '../src/track/board';
 
 const fresh = () => new BuildState(SANDBOX);
@@ -269,5 +272,138 @@ describe('Playback', () => {
     expect(pb.advance(1)).toBe(0);
     expect(pb.alpha).toBe(1);
     expect(pb.trailCount).toBeGreaterThan(1);
+  });
+});
+
+describe('tray limits', () => {
+  const setup = (tray?: { straight?: number; curve?: number }) =>
+    new BuildState({ ...SANDBOX, tray });
+
+  it('is unlimited when the tray is undefined', () => {
+    const s = fresh();
+    expect(s.remaining('straight')).toBe(Infinity);
+    expect(s.inTray('drop')).toBe(true);
+    for (let i = 0; i < 5; i++) expect(s.place({ q: i - 2, r: 0 })).not.toBeNull();
+  });
+
+  it('placing uses one, erasing gives it back, turning changes nothing', () => {
+    const s = setup({ straight: 2, curve: 1 });
+    expect(s.remaining('straight')).toBe(2);
+    s.place({ q: 0, r: 0 });
+    expect(s.remaining('straight')).toBe(1);
+    expect(s.remaining('curve')).toBe(1);
+    s.rotate();
+    s.rotate();
+    expect(s.remaining('straight')).toBe(1);
+    s.eraseAt({ q: 0, r: 0 });
+    expect(s.remaining('straight')).toBe(2);
+    s.place({ q: 0, r: 0 });
+    s.clear();
+    expect(s.remaining('straight')).toBe(2);
+  });
+
+  it('cannot place more than the tray holds, and the preview says why', () => {
+    const s = setup({ straight: 1 });
+    expect(s.place({ q: 0, r: 0 })).not.toBeNull();
+    expect(s.preview({ q: 1, r: 0 })!.problem).toBe('no-tray');
+    expect(s.place({ q: 1, r: 0 })).toBeNull();
+    expect(s.placed).toHaveLength(1);
+    s.eraseAt({ q: 0, r: 0 });
+    expect(s.place({ q: 1, r: 0 })).not.toBeNull();
+  });
+
+  it('hides types that are not in the tray and starts on one that is', () => {
+    const s = new BuildState({ ...SANDBOX, tray: { curve: 2 } });
+    expect(s.inTray('straight')).toBe(false);
+    expect(s.inTray('curve')).toBe(true);
+    expect(s.tool).toBe('curve');
+    s.setTool('straight');
+    expect(s.place({ q: 0, r: 0 })).toBeNull();
+  });
+
+  it('counts placed pieces for stars', () => {
+    const s = setup({ straight: 3 });
+    s.place({ q: 0, r: 0 });
+    s.place({ q: 1, r: 0 });
+    expect(s.placedCount()).toBe(2);
+    expect(s.placedCount('straight')).toBe(2);
+    expect(s.placedCount('curve')).toBe(0);
+  });
+
+  it('levelSetup carries the level tray; every level can be built from its own tray', () => {
+    for (const level of LEVELS) {
+      const s = new BuildState(levelSetup(level));
+      expect(s.trayLimit).toEqual(level.tray);
+      for (const p of level.solution) {
+        s.setTool(p.type as TrayPieceType);
+        while (s.rotation !== p.rot) s.rotate();
+        s.deactivate();
+        const placed = s.place(p);
+        expect(placed, `${level.id} ${p.id}`).not.toBeNull();
+        expect(placed).toMatchObject({ type: p.type, q: p.q, r: p.r, level: p.level, rot: p.rot });
+      }
+      expect(starsFor(level, true, s.placedCount())).toBe(3);
+    }
+  });
+});
+
+describe('fixed pieces', () => {
+  const fixedStraight: Placement = { id: 'fs', type: 'straight', q: 0, r: 0, level: 0, rot: 0 };
+  const lvl = () =>
+    new BuildState({ radius: 3, fixed: [...SANDBOX.fixed, fixedStraight], tray: { straight: 2, curve: 1 } });
+
+  it('cannot be erased', () => {
+    const s = lvl();
+    expect(s.eraseAt({ q: 0, r: 0 })).toBeNull();
+    expect(s.eraseAt(SANDBOX.fixed[0]!)).toBeNull();
+    expect(s.fixed).toHaveLength(3);
+    s.setTool('erase');
+    expect(s.tap({ q: 0, r: 0 })).toBe(false);
+  });
+
+  it('cannot be turned: turning only affects placed pieces', () => {
+    const s = lvl();
+    s.deactivate();
+    s.rotate();
+    expect(s.fixed.find((p) => p.id === 'fs')!.rot).toBe(0);
+    s.setTool('straight');
+    expect(s.tap({ q: 0, r: 0 })).toBe(true); // stacks instead of turning the fixed piece
+    expect(s.fixed.find((p) => p.id === 'fs')!.rot).toBe(0);
+  });
+
+  it('allows stacking on a fixed track piece, but not on start or goal', () => {
+    const s = lvl();
+    const up = s.place({ q: 0, r: 0 });
+    expect(up).toMatchObject({ level: 1, q: 0, r: 0 });
+    expect(s.placedCount()).toBe(1);
+    // erasing the stacked piece leaves the fixed one in place
+    expect(s.eraseAt({ q: 0, r: 0 })!.id).toBe(up!.id);
+    expect(s.all.some((p) => p.id === 'fs')).toBe(true);
+    expect(s.preview({ q: -3, r: 1 })!.problem).toBe('fixed');
+    expect(s.preview({ q: 3, r: -1 })!.problem).toBe('fixed');
+  });
+});
+
+describe('routes', () => {
+  const ids = ['w1-01', 'w1-02'];
+  it('parses and formats hashes', () => {
+    expect(parseHash('', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#free', ids)).toEqual({ kind: 'free' });
+    expect(parseHash('#level=w1-02', ids)).toEqual({ kind: 'level', id: 'w1-02' });
+    expect(parseHash('#level=nope', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#whatever', ids)).toEqual({ kind: 'home' });
+    expect(formatHash({ kind: 'level', id: 'w1-01' })).toBe('#level=w1-01');
+    expect(formatHash({ kind: 'home' })).toBe('');
+    expect(formatHash({ kind: 'free' })).toBe('#free');
+  });
+});
+
+describe('progress', () => {
+  it('keeps the best stars per level without storage', () => {
+    expect(bestStars('x-1')).toBe(0);
+    expect(recordStars('x-1', 2)).toBe(2);
+    expect(recordStars('x-1', 1)).toBe(2);
+    expect(recordStars('x-1', 3)).toBe(3);
+    expect(bestStars('x-1')).toBe(3);
   });
 });
