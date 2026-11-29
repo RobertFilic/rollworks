@@ -1,0 +1,85 @@
+/** Kid-facing strings in English and Slovenian. Every visible string lives here. */
+export type Lang = 'en' | 'sl';
+
+const DICT = {
+  en: {
+    title: 'Rollworks',
+    straight: 'Straight',
+    curve: 'Curve',
+    drop: 'Drop',
+    erase: 'Eraser',
+    turnPiece: 'Turn',
+    camLeft: 'Turn view left',
+    camRight: 'Turn view right',
+    play: 'Play',
+    stop: 'Stop',
+    reset: 'Build more',
+    win: 'You did it!',
+    miss: 'Almost! Try changing the track.',
+    missOff: 'Almost! The marble rolled off the end.',
+    missBack: 'Almost! The marble rolled back.',
+    missOut: 'Almost! The marble left the board.',
+    missStart: 'Almost! Connect a track to the start first.',
+    language: 'Language',
+    hintStart: 'Pick a piece, then tap a tile!',
+  },
+  sl: {
+    title: 'Rollworks',
+    straight: 'Ravno',
+    curve: 'Ovinek',
+    drop: 'Padec',
+    erase: 'Radirka',
+    turnPiece: 'Zavrti',
+    camLeft: 'Zavrti pogled levo',
+    camRight: 'Zavrti pogled desno',
+    play: 'Igraj',
+    stop: 'Ustavi',
+    reset: 'Gradi naprej',
+    win: 'Uspelo ti je!',
+    miss: 'Skoraj! Poskusi spremeniti progo.',
+    missOff: 'Skoraj! Kroglica se je skotalila z roba.',
+    missBack: 'Skoraj! Kroglica se je skotalila nazaj.',
+    missOut: 'Skoraj! Kroglica je zapustila ploščo.',
+    missStart: 'Skoraj! Najprej poveži progo s startom.',
+    language: 'Jezik',
+    hintStart: 'Izberi del, nato se dotakni ploščice!',
+  },
+} as const;
+
+export type StringKey = keyof (typeof DICT)['en'];
+
+let lang: Lang = 'en';
+const listeners: Array<(l: Lang) => void> = [];
+
+export function initLang(): Lang {
+  try {
+    const saved = localStorage.getItem('rollworks.lang');
+    if (saved === 'en' || saved === 'sl') lang = saved;
+    else if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('sl')) lang = 'sl';
+  } catch {
+    /* storage can be blocked; English is fine */
+  }
+  return lang;
+}
+
+export function getLang(): Lang {
+  return lang;
+}
+
+export function setLang(l: Lang): void {
+  lang = l;
+  try {
+    localStorage.setItem('rollworks.lang', l);
+  } catch {
+    /* ignore */
+  }
+  for (const fn of listeners) fn(l);
+}
+
+export function onLangChange(fn: (l: Lang) => void): void {
+  listeners.push(fn);
+}
+
+export function t(key: StringKey): string {
+  return DICT[lang][key];
+}

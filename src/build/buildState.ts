@@ -1,0 +1,158 @@
+/**
+ * Pure building state: what is on the board, which tool is selected, and the
+ * rules for adding / removing / rotating. No three.js, no DOM: testable in node.
+ */
+import { toRot } from '../core/hex';
+import type { Hex, Layout, Placement, Rot, TrayPieceType } from '../core/types';
+import { Board, type PlacementProblem } from '../track/board';
+import { pieceDef } from '../track/pieces';
+
+/** The level-independent part of a board: its size and the pieces that can't be moved. */
+export interface BoardSetup {
+  radius: number;
+  fixed: readonly Placement[];
+}
+
+/** What the player has selected: a tray piece to place, or the eraser. */
+export type Tool = TrayPieceType | 'erase';
+
+export type PreviewProblem = PlacementProblem | 'fixed' | 'no-room';
+
+/** Where a tapped hex would put the selected piece. */
+export interface Preview {
+  placement: Placement;
+  /** null = it can be placed. */
+  problem: PreviewProblem | null;
+}
+
+export class BuildState {
+  readonly radius: number;
+  private readonly fixedPieces: readonly Placement[];
+  private placedPieces: Placement[] = [];
+  private counter = 1;
+  private cachedBoard: Board | null = null;
+  private listeners: Array<() => void> = [];
+
+  tool: Tool = 'straight';
+  rotation: Rot = 0;
+
+  constructor(setup: BoardSetup) {
+    this.radius = setup.radius;
+    this.fixedPieces = setup.fixed;
+  }
+
+  /** Pieces the player placed. */
+  get placed(): readonly Placement[] {
+    return this.placedPieces;
+  }
+
+  get fixed(): readonly Placement[] {
+    return this.fixedPieces;
+  }
+
+  /** Everything on the board, fixed pieces first. */
+  get all(): readonly Placement[] {
+    return [...this.fixedPieces, ...this.placedPieces];
+  }
+
+  /** The layout handed to the simulation. */
+  toLayout(): Layout {
+    return { pieces: this.all };
+  }
+
+  board(): Board {
+    this.cachedBoard ??= new Board(this.toLayout(), this.radius);
+    return this.cachedBoard;
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.push(fn);
+  }
+
+  private changed(): void {
+    this.cachedBoard = null;
+    for (const fn of this.listeners) fn();
+  }
+
+  private nextId(): string {
+    let id = `p${this.counter++}`;
+    while (this.placedPieces.some((p) => p.id === id) || this.fixedPieces.some((p) => p.id === id)) {
+      id = `p${this.counter++}`;
+    }
+    return id;
+  }
+
+  setTool(tool: Tool): void {
+    this.tool = tool;
+    this.changed();
+  }
+
+  /** Turn the selected piece by one 60° step (+1 clockwise from above, -1 back). */
+  rotate(step: 1 | -1 = 1): Rot {
+    this.rotation = toRot(this.rotation + step);
+    this.changed();
+    return this.rotation;
+  }
+
+  /** True when a fixed piece (start / goal) sits on this hex. */
+  isFixedHex(h: Hex): boolean {
+    return this.fixedPieces.some((p) => p.q === h.q && p.r === h.r);
+  }
+
+  /** What placing the selected piece on `h` would do. null when the eraser is selected. */
+  preview(h: Hex): Preview | null {
+    if (this.tool === 'erase') return null;
+    const type = this.tool;
+    const height = pieceDef(type).height;
+    const board = this.board();
+    const level = board.firstFreeLevel(h, height);
+    const placement: Placement = {
+      id: '__preview',
+      type,
+      q: h.q,
+      r: h.r,
+      level: Math.max(level, 0),
+      rot: this.rotation,
+    };
+    let problem: PreviewProblem | null;
+    if (this.isFixedHex(h)) problem = 'fixed';
+    else if (level < 0) problem = 'no-room';
+    else problem = board.canPlace(placement);
+    return { placement, problem };
+  }
+
+  /** Place the selected piece on `h`. Returns it, or null if it can't go there. */
+  place(h: Hex): Placement | null {
+    const pv = this.preview(h);
+    if (!pv || pv.problem) return null;
+    const placement: Placement = { ...pv.placement, id: this.nextId() };
+    this.placedPieces = [...this.placedPieces, placement];
+    this.changed();
+    return placement;
+  }
+
+  /** Remove the topmost player-placed piece on `h`. Fixed pieces stay. */
+  eraseAt(h: Hex): Placement | null {
+    let best: Placement | null = null;
+    for (const p of this.placedPieces) {
+      if (p.q === h.q && p.r === h.r && (!best || p.level > best.level)) best = p;
+    }
+    if (!best) return null;
+    const gone = best;
+    this.placedPieces = this.placedPieces.filter((p) => p !== gone);
+    this.changed();
+    return gone;
+  }
+
+  /** Apply the selected tool to a hex: place or erase. Returns true if the board changed. */
+  tap(h: Hex): boolean {
+    return this.tool === 'erase' ? this.eraseAt(h) !== null : this.place(h) !== null;
+  }
+
+  /** Remove every player-placed piece. */
+  clear(): void {
+    if (this.placedPieces.length === 0) return;
+    this.placedPieces = [];
+    this.changed();
+  }
+}

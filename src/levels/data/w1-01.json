@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "w1-01",
+  "world": 1,
+  "order": 1,
+  "name": { "en": "First Roll", "sl": "Prvi kotal" },
+  "radius": 3,
+  "fixed": [
+    { "id": "start", "type": "start", "q": -1, "r": 1, "level": 0, "rot": 0 },
+    { "id": "goal", "type": "goal", "q": 1, "r": -1, "level": 0, "rot": 0 }
+  ],
+  "tray": { "straight": 2 },
+  "solution": [
+    { "id": "s1", "type": "straight", "q": 0, "r": 0, "level": 0, "rot": 0 }
+  ],
+  "par": 1
+}

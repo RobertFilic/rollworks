@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "w1-02",
+  "world": 1,
+  "order": 2,
+  "name": { "en": "Round the Bend", "sl": "Za ovinkom" },
+  "radius": 3,
+  "fixed": [
+    { "id": "start", "type": "start", "q": 1, "r": -1, "level": 0, "rot": 3 },
+    { "id": "goal", "type": "goal", "q": 0, "r": 2, "level": 0, "rot": 0 }
+  ],
+  "tray": { "straight": 2, "curve": 1 },
+  "solution": [
+    { "id": "c1", "type": "curve", "q": 0, "r": 0, "level": 0, "rot": 0 },
+    { "id": "s1", "type": "straight", "q": 0, "r": 1, "level": 0, "rot": 2 }
+  ],
+  "par": 2
+}
