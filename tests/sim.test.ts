@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Layout, Placement, PieceType, Rot } from '../src/core/types';
-import { MARBLE_RADIUS } from '../src/core/constants';
+import type { Layout, Placement, PieceType, Rot, TerrainTile } from '../src/core/types';
+import { LEVEL_HEIGHT, MARBLE_RADIUS, VOID_DEPTH } from '../src/core/constants';
+import { neighbor } from '../src/core/hex';
+import { LIFT_SPEED } from '../src/track/pieces';
 import { Simulation, simulate, TUNING } from '../src/track/sim';
 
 let n = 0;
@@ -13,6 +15,7 @@ const P = (type: PieceType, q: number, r: number, level = 0, rot: Rot = 0): Plac
   rot,
 });
 const L = (...pieces: Placement[]): Layout => ({ pieces });
+const LT = (terrain: TerrainTile[], ...pieces: Placement[]): Layout => ({ pieces, terrain });
 
 /** A line of pieces along side 0 (q+1, r-1), from hex (q0, r0). */
 const line = (type: PieceType, q0: number, r0: number, count: number, level = 0): Placement[] =>
@@ -161,5 +164,202 @@ describe('stuck detection', () => {
     expect(res.outcome).toBe('miss');
     expect(res.missReason).toBe('rolled-back');
     expect(res.ticks).toBeLessThan(15 * 120);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// World 2: machines and terrain
+// ---------------------------------------------------------------------------
+
+/** start -> straight -> cannon (fires over 2 hexes) -> catcher (rot k) -> straight -> goal. */
+function cannonLayout(catcherRot: Rot, withCatcher = true, terrain: TerrainTile[] = []): Layout {
+  const out = neighbor({ q: 2, r: -2 }, catcherRot);
+  const end = neighbor(out, catcherRot);
+  const pieces = [
+    P('start', -3, 3),
+    P('straight', -2, 2),
+    P('cannon', -1, 1),
+    ...(withCatcher ? [P('catcher', 2, -2, 0, catcherRot)] : []),
+    P('straight', out.q, out.r, 0, catcherRot),
+    P('goal', end.q, end.r),
+  ];
+  return { pieces, terrain };
+}
+const WATER: TerrainTile[] = [
+  { q: 0, r: 0, kind: 'water' },
+  { q: 1, r: -1, kind: 'water' },
+  { q: 2, r: -2, kind: 'water' },
+];
+
+describe('lift', () => {
+  it('carries the marble up 2 levels at constant speed and on to a goal at level 2', () => {
+    const lay = L(
+      P('start', -3, 3),
+      P('straight', -2, 2),
+      P('lift', -1, 1),
+      P('straight', 0, 0, 2),
+      P('goal', 1, -1, 2),
+    );
+    const lift = lay.pieces[2]!;
+    const sim = new Simulation(lay);
+    const ys: number[] = [];
+    const speeds: number[] = [];
+    while (sim.outcome === 'running') {
+      sim.step();
+      const s = sim.state;
+      if (s.mode === 'track' && s.pieceId === lift.id) {
+        ys.push(s.pos.y);
+        speeds.push(Math.hypot(s.vel.x, s.vel.y, s.vel.z));
+      }
+    }
+    expect(sim.outcome).toBe('goal');
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(2 * LEVEL_HEIGHT - 0.05);
+    for (const v of speeds.slice(2, -2)) expect(Math.abs(v - LIFT_SPEED)).toBeLessThan(1e-6);
+  });
+});
+
+describe('cannon and catcher', () => {
+  for (const k of [0, 1, 2, 3, 4, 5] as Rot[]) {
+    it(`reaches the goal through a catcher with rot ${k}`, () => {
+      const r = simulate(cannonLayout(k, true, WATER));
+      expect(r.outcome).toBe('goal');
+    });
+  }
+
+  it('without the catcher the marble splashes in water', () => {
+    const r = simulate(cannonLayout(0, false, WATER));
+    expect(r.outcome).toBe('miss');
+    expect(r.missReason).toBe('splash');
+  });
+
+  it('without the catcher or water it falls off', () => {
+    const r = simulate(cannonLayout(0, false));
+    expect(r.missReason).toBe('fell-off');
+  });
+
+  it('hits the side of a 3-level rock in its path', () => {
+    const r = simulate(cannonLayout(0, true, [{ q: 0, r: 0, kind: 'rock', height: 3 }]));
+    expect(r.outcome).toBe('miss');
+    expect(r.missReason).toBe('hit-wall');
+  });
+
+  it('clears a 1-level hill', () => {
+    const r = simulate(cannonLayout(0, true, [{ q: 0, r: 0, kind: 'rock', height: 1 }, ...WATER.slice(1)]));
+    expect(r.outcome).toBe('goal');
+  });
+
+  it('rolling backwards into a catch end bounces without NaN', () => {
+    // start (rot 3) -> straight -> catcher (rot 0): the marble enters the catcher's out port.
+    const lay = L(P('start', 2, -2, 0, 3), P('straight', 1, -1), P('catcher', 0, 0));
+    const r = simulate(lay);
+    expect(r.outcome).toBe('miss');
+    expect(r.missReason).toBe('rolled-back');
+    for (const p of r.trail) expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+  });
+});
+
+describe('terrain', () => {
+  it('falling off a track end over water splashes', () => {
+    const r = simulate(LT([{ q: 1, r: -1, kind: 'water' }], P('start', -1, 1), P('straight', 0, 0)));
+    expect(r.missReason).toBe('splash');
+  });
+
+  it('falling off a track end over a gap falls below VOID_DEPTH', () => {
+    const r = simulate(LT([{ q: 1, r: -1, kind: 'void' }, { q: 2, r: -2, kind: 'void' }], P('start', -1, 1), P('straight', 0, 0)));
+    expect(r.missReason).toBe('fell-off');
+    expect(r.final.pos.y).toBeLessThan(VOID_DEPTH);
+  });
+
+  it('landing on a hilltop is fell-off', () => {
+    const r = simulate(LT([{ q: 1, r: -1, kind: 'rock', height: 1 }], P('start', 0, 0, 3)));
+    // Start at level 3 flies off its end onto the hill beside it.
+    expect(r.missReason).toBe('fell-off');
+  });
+});
+
+describe('machines are deterministic and fast', () => {
+  it('100 runs of a lift + cannon + catcher + terrain layout are identical', () => {
+    const lay: Layout = {
+      pieces: [
+        P('start', -5, 5),
+        P('straight', -4, 4),
+        P('lift', -3, 3),
+        P('straight', -2, 2, 2),
+        P('cannon', -1, 1, 2),
+        P('catcher', 2, -2, 2),
+        P('straight', 3, -3, 2),
+        P('goal', 4, -4, 2),
+      ],
+      terrain: [...WATER, { q: 3, r: -3, kind: 'rock', height: 1 }],
+    };
+    const first = simulate(lay);
+    for (let i = 0; i < 99; i++) {
+      const r = simulate(lay);
+      expect(r.ticks).toBe(first.ticks);
+      expect(r.outcome).toBe(first.outcome);
+      expect(r.trail).toEqual(first.trail);
+    }
+    expect(first.outcome).toBe('goal');
+  });
+
+  it('a 40-piece layout with machines simulates in under 50 ms', () => {
+    const pieces: Placement[] = [P('start', -15, 15), ...line('straight', -14, 14, 6)];
+    // lift, then straights at level 2, then a cannon/catcher hop, then filler straights.
+    pieces.push(P('lift', -8, 8));
+    pieces.push(...line('straight', -7, 7, 3, 2));
+    pieces.push(P('cannon', -4, 4, 2));
+    pieces.push(P('catcher', -1, 1, 2));
+    pieces.push(...line('straight', 0, 0, 26, 2));
+    pieces.push(P('goal', 26, -26, 2));
+    expect(pieces.length).toBe(40);
+    const lay: Layout = { pieces, terrain: [{ q: -3, r: 3, kind: 'water' }, { q: -2, r: 2, kind: 'water' }] };
+    simulate(lay);
+    const t0 = performance.now();
+    const r = simulate(lay);
+    const ms = performance.now() - t0;
+    expect(r.outcome).toBe('goal');
+    expect(ms).toBeLessThan(50);
+  });
+});
+
+describe('cannon vs walls (the rule kids learn)', () => {
+  // Cannon at (-1,1) facing side 0 fires toward (0,0), (1,-1), landing in a catcher at (2,-2).
+  const base = (): Placement[] => [
+    { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+    { id: 's1', type: 'straight', q: -2, r: 2, level: 0, rot: 0 },
+    { id: 'c', type: 'cannon', q: -1, r: 1, level: 0, rot: 0 },
+    { id: 'k', type: 'catcher', q: 2, r: -2, level: 0, rot: 0 },
+    { id: 'g', type: 'goal', q: 3, r: -3, level: 0, rot: 0 },
+  ];
+  for (const at of [{ q: 0, r: 0 }, { q: 1, r: -1 }]) {
+    for (const height of [1, 2]) {
+      it(`clears a ${height}-level wall at (${at.q},${at.r})`, () => {
+        const res = simulate({ pieces: base(), terrain: [{ ...at, kind: 'rock', height, style: 'wall' }] }, { radius: 4 });
+        expect(res.outcome).toBe('goal');
+      });
+    }
+    it(`crashes into a 3-level wall at (${at.q},${at.r})`, () => {
+      const res = simulate({ pieces: base(), terrain: [{ ...at, kind: 'rock', height: 3, style: 'wall' }] }, { radius: 4 });
+      expect(res.outcome).toBe('miss');
+    });
+  }
+  it('a slow marble straight off a lift still reaches the muzzle and fires', () => {
+    // start -> lift up 2 levels -> cannon on a 2-level hill -> catcher and goal on hills.
+    const pieces: Placement[] = [
+      { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+      { id: 'l', type: 'lift', q: -2, r: 2, level: 0, rot: 0 },
+      { id: 'c', type: 'cannon', q: -1, r: 1, level: 2, rot: 0 },
+      { id: 'k', type: 'catcher', q: 2, r: -2, level: 2, rot: 0 },
+      { id: 'g', type: 'goal', q: 3, r: -3, level: 2, rot: 0 },
+    ];
+    const terrain = [
+      { q: -1, r: 1, kind: 'rock' as const, height: 2 },
+      { q: 2, r: -2, kind: 'rock' as const, height: 2 },
+      { q: 3, r: -3, kind: 'rock' as const, height: 2 },
+      { q: 0, r: 0, kind: 'water' as const },
+      { q: 1, r: -1, kind: 'water' as const },
+    ];
+    const res = simulate({ pieces, terrain }, { radius: 4 });
+    expect(res.outcome).toBe('goal');
   });
 });

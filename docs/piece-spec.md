@@ -24,7 +24,7 @@ Rendering builds meshes from paths, so art can replace them later without touchi
 | Piece | Height | Ports | Path | Special |
 |---|---|---|---|---|
 | lift | 3 | 3@0 in, 0@2 out | in to centre, straight up 2 levels, out | `powered: 1.4`: constant speed a→b, gravity ignored, whichever end the marble entered |
-| cannon | 1 | 3@0 | in → short ramp → `launch` end at centre (muzzle y 0.15) | `launch` velocity: lands through a catcher's mouth on the same base level exactly 3 hexes ahead (clears the 2 between; arc peaks ~1.1 above the muzzle, so it clears hills up to 2 levels above its base) |
+| cannon | 1 | 3@0 | in → short powered feed ramp (1.8) → `launch` end at centre (muzzle y 0.15) | `launch` velocity: lands through a catcher's mouth on the same base level exactly 3 hexes ahead after 1.25 s. Clears walls/hills ≤ 2 levels above its base on both hexes it crosses; crashes into ≥ 3 levels |
 | catcher | 1 | 0@0 | `catch` end at centre → out side 0 | `catchZone`: mouth centre y 0.35, radius 0.7. A marble moving down through the mouth plane within the radius is caught and leaves at cruise speed |
 
 Simulation rules for the new endpoints:

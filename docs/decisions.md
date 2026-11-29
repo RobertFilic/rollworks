@@ -20,3 +20,4 @@ One line each, newest last. Agents read this before every task.
 - 2026-11-29 — Terrain: water, void, rock (height in levels); lives in Layout so Board and sim share it. *Why:* one source of truth for what's buildable and what the marble hits.
 - 2026-11-29 — GRAVITY moved to core constants. *Why:* cannon aim is computed from it.
 - 2026-11-29 — Rock tiles get an optional `style: 'wall'` (looks only). Walls of different heights are a world-2 puzzle element. *Why:* director asked for walls of varying height.
+- 2026-11-29 — Cannon arc: 1.25 s flight; clears walls ≤ 2 levels above its base on both crossed hexes, crashes into ≥ 3. Cannon feed ramp is powered (1.8) instead of a hidden sim rule. *Why:* physics lead found the first arc didn't match the spec and slow marbles rolled back.

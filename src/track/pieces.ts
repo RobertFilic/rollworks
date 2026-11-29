@@ -184,8 +184,17 @@ export const CANNON_MUZZLE = 0.15;
 /** Hexes the cannon throws: it lands on the 3rd hex ahead, clearing the 2 in between. */
 export const CANNON_RANGE_HEXES = 3;
 
-/** Upward launch speed; sets the arc height (peak ≈ vy² / 2g ≈ 1.1 above the muzzle). */
-const CANNON_VY = 4.5;
+/**
+ * Flight time from muzzle to catcher mouth, seconds. Sets the arc height:
+ * with 1.25 s the marble clears walls up to 2 levels above the cannon's base
+ * over BOTH hexes it flies across (including their near and far edges), and
+ * crashes into walls 3 or more levels tall. Peak ≈ 1.9 above the muzzle.
+ * Tests in tests/sim.test.ts pin this rule.
+ */
+const CANNON_FLIGHT_TIME = 1.25;
+
+/** Speed of the cannon's powered feed ramp: any marble, however slow, reaches the muzzle. */
+export const CANNON_FEED_SPEED = 1.8;
 
 /** Catcher mouth height above its base (local y). */
 export const CATCHER_MOUTH = 0.35;
@@ -198,16 +207,17 @@ function cannonLaunch(): Vec3 {
   const range = CANNON_RANGE_HEXES * Math.sqrt(3) * HEX_SIZE;
   // Marble centre rises from muzzle+R and must come down to mouth+R: dy = mouth - muzzle.
   const dy = CATCHER_MOUTH - CANNON_MUZZLE;
-  // dy = vy t - g t² / 2, descending root.
-  const t = (CANNON_VY + Math.sqrt(CANNON_VY * CANNON_VY - 2 * GRAVITY * dy)) / GRAVITY;
+  const t = CANNON_FLIGHT_TIME;
+  // dy = vy t - g t² / 2  =>  vy = (dy + g t² / 2) / t.
+  const vy = (dy + (GRAVITY * t * t) / 2) / t;
   const vh = range / t;
   const a = -Math.PI / 6; // side 0 direction
-  return { x: vh * Math.cos(a), y: CANNON_VY, z: vh * Math.sin(a) };
+  return { x: vh * Math.cos(a), y: vy, z: vh * Math.sin(a) };
 }
 
 /**
- * Cannon: the marble rolls in on side 3, up a short ramp to the muzzle at the
- * centre, and is fired out over side 0 in a fixed arc (see cannonLaunch).
+ * Cannon: the marble rolls in on side 3, is fed up a short powered ramp to the
+ * muzzle at the centre, and is fired out over side 0 in a fixed arc (see cannonLaunch).
  */
 function cannon(): PieceDef {
   return {
@@ -219,6 +229,7 @@ function cannon(): PieceDef {
         a: port(0),
         b: { kind: 'launch' },
         points: line(sideMidpoint(3), ORIGIN, 0, CANNON_MUZZLE),
+        powered: CANNON_FEED_SPEED,
         launch: cannonLaunch(),
       },
     ],
