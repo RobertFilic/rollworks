@@ -7,6 +7,19 @@ import { ICONS } from './icons';
 import { getLang, onLangChange, setLang, t, type StringKey } from './i18n';
 import './ui.css';
 
+/**
+ * Per-icon correction so a tray icon matches the piece as it appears on screen.
+ * A ground direction at world angle θ shows on screen (clockwise from right) at
+ * θ + azimuth, and the camera starts at azimuth 120°. At rot 0 the pieces show:
+ * straight 90°/270°, curve 90°/210°, drop running toward 270°. The SVGs are drawn
+ * as straight 0°/180°, curve 180°/60°, drop arrow → 0°, hence these offsets.
+ */
+const ICON_OFFSET_DEG: Record<'straight' | 'curve' | 'drop', number> = {
+  straight: 90,
+  curve: 30,
+  drop: 270,
+};
+
 export interface UiHandlers {
   onTool(tool: Tool): void;
   onRotatePiece(): void;
@@ -35,6 +48,8 @@ export class GameUI {
   private readonly playLabel: HTMLElement;
   private readonly rotateBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
+  private readonly floatBtn: HTMLButtonElement;
+  private floatShown = false;
   private readonly toast = el('div', 'ui-toast');
   private readonly hint = el('div', 'ui-hint');
   private phase: UiPhase = 'building';
@@ -67,10 +82,17 @@ export class GameUI {
     this.playLabel = el('span', 'ui-play-label');
     this.playBtn.append(this.playIcon, this.playLabel);
 
+    // Floating turn button that follows the active piece.
+    this.floatBtn = this.button('ui-btn ui-float', `<span class="ui-icon">${ICONS.turnPiece}</span>`, () => handlers.onRotatePiece());
+    this.labelled.push({ node: this.floatBtn, key: 'turnActive', attr: 'aria-label' });
+    this.floatBtn.hidden = true;
+    // Never let a press here reach anything underneath.
+    for (const ev of ['pointerdown', 'pointerup', 'touchstart']) this.floatBtn.addEventListener(ev, (e) => e.stopPropagation());
+
     this.dock.append(tools, this.playBtn);
     this.hint.setAttribute('aria-live', 'polite');
     this.toast.setAttribute('role', 'status');
-    root.append(this.top, this.dock, this.toast, this.hint);
+    root.append(this.top, this.dock, this.toast, this.hint, this.floatBtn);
 
     onLangChange(() => this.refreshText());
     this.refreshText();
@@ -115,8 +137,38 @@ export class GameUI {
     document.body.dataset.phase = phase;
     for (const b of this.toolButtons.values()) b.disabled = phase !== 'building';
     this.rotateBtn.disabled = phase !== 'building';
+    if (phase !== 'building') this.setFloatingTurn(null);
     this.hint.hidden = phase !== 'building';
     this.refreshText();
+  }
+
+  /**
+   * Put the floating turn button at a client-pixel point (centre of the button),
+   * clamped inside the viewport; null hides it. Cheap enough to call every frame.
+   */
+  setFloatingTurn(pos: { x: number; y: number } | null): void {
+    const show = pos !== null && this.phase === 'building';
+    if (this.floatShown !== show) {
+      this.floatShown = show;
+      this.floatBtn.hidden = !show;
+    }
+    if (!show || !pos) return;
+    const half = 30;
+    const m = 8;
+    const ins = this.insets();
+    const x = Math.min(Math.max(pos.x, half + m), window.innerWidth - half - m);
+    const y = Math.min(Math.max(pos.y - 62, ins.top + half + m), window.innerHeight - ins.bottom - half - m);
+    this.floatBtn.style.transform = `translate(${(x - half).toFixed(1)}px, ${(y - half).toFixed(1)}px)`;
+  }
+
+  /** Turn the tray icons to match the current piece rotation as seen on screen. */
+  setTrayRotation(rot: number, cameraStep: number): void {
+    const deg = (rot + cameraStep) * 60;
+    for (const [tool, b] of this.toolButtons) {
+      if (tool === 'erase') continue;
+      const icon = b.querySelector<HTMLElement>('.ui-icon');
+      if (icon) icon.style.transform = `rotate(${deg + ICON_OFFSET_DEG[tool]}deg)`;
+    }
   }
 
   showMessage(kind: MessageKind, key: StringKey): void {
