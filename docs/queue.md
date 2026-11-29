@@ -11,7 +11,10 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 | Id | Pri | Item | Lead | What to look at |
 |---|---|---|---|---|
 | Q1 | 🔴 | Phase 0 gate: approve the design contracts | Chief of Staff | `src/core/types.ts`, `docs/piece-spec.md`, `docs/level-format.md`, `docs/decisions.md` |
-| Q2 | 🔴 | Phase 1 vertical slice: hex board, 3 pieces, marble run, iso camera | Engineering | Run `npm run dev`, build a run, press Play |
+| Q2 | 🔴 | Phase 1 vertical slice is ready: sandbox board, straight/curve/drop, ghost preview, marble run, confetti, ghost trail on a miss, iso camera in 60° steps, EN/SL | Engineering | `npm install && npm run dev`. One solution: drop at the tile next to the start, then a curve, then three straights to the cup |
+| Q4 | 🟡 | On phones the board uses only ~half the screen height; zoom-to-fit could be bigger in portrait | Design | Phone screenshot in the session |
+| Q5 | 🟡 | Frame rate not measured on a real tablet yet (only software GL here) | Operations | Try it on your tablet; say if it stutters |
+| Q6 | 🟢 | The three tutorial levels (w1-01..03) exist and are tested, but there is no level-select yet; that's phase 2 | Product | `src/levels/data` |
 | Q3 | 🟡 | Phase 1 playtest with the kids: can they build a working run without help? | You | Note where they get stuck; that note is the gate |
 
 ## Ideas (things you may not have considered)
@@ -30,4 +33,5 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-29 — Phase 1 slice: deterministic simulation (58 tests), code-built pieces, building, camera, UI. Lead review fixed valley-rocking stuck detection.
 - 2026-11-29 — Phase 0 foundations: repo, CI, contracts, hex math, piece definitions, board/connection index, docs, team framework.

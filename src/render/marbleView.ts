@@ -1,0 +1,237 @@
+/** The marble mesh, its dotted ghost trail, and confetti. All buffers preallocated. */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  DynamicDrawUsage,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Points,
+  PointsMaterial,
+  Quaternion,
+  SphereGeometry,
+  SRGBColorSpace,
+  Texture,
+  Vector3,
+} from 'three';
+import { MARBLE_RADIUS, SIM_MAX_TICKS } from '../core/constants';
+import { COLORS } from './palette';
+
+function stripedTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#ff4d4d';
+  g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 4; i++) g.fillRect(i * 32 + 4, 0, 10, 64);
+  g.fillStyle = '#ffd23f';
+  g.beginPath();
+  g.arc(64, 32, 9, 0, Math.PI * 2);
+  g.fill();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+function dotTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(16, 16, 14, 0, Math.PI * 2);
+  g.fill();
+  return new CanvasTexture(c);
+}
+
+const TRAIL_MAX = Math.ceil(SIM_MAX_TICKS / 3) + 2;
+const CONFETTI = 140;
+const GRAVITY = 7;
+
+export class MarbleView {
+  readonly group = new Group();
+  readonly marble: Mesh;
+  private readonly marbleMat: MeshStandardMaterial;
+  private readonly tex: Texture | null;
+  private readonly dot: Texture | null;
+
+  private readonly trailGeo = new BufferGeometry();
+  private readonly trail: Points;
+  private readonly trailMat: PointsMaterial;
+
+  private readonly confGeo = new BufferGeometry();
+  private readonly confPos = new Float32Array(CONFETTI * 3);
+  private readonly confCol = new Float32Array(CONFETTI * 3);
+  private readonly confVel = new Float32Array(CONFETTI * 3);
+  private readonly confLife = new Float32Array(CONFETTI);
+  private readonly confMat: PointsMaterial;
+  private readonly confetti: Points;
+  private confActive = false;
+  private seed = 12345;
+
+  private readonly last = new Vector3();
+  private hasLast = false;
+  private readonly axis = new Vector3();
+  private readonly dq = new Quaternion();
+
+  constructor(envMap: Texture | null) {
+    this.tex = stripedTexture();
+    this.dot = dotTexture();
+    this.marbleMat = new MeshStandardMaterial({
+      color: this.tex ? 0xffffff : COLORS.marble,
+      map: this.tex,
+      metalness: 0.45,
+      roughness: 0.12,
+      envMap,
+      envMapIntensity: 1.1,
+    });
+    this.marble = new Mesh(new SphereGeometry(MARBLE_RADIUS, 24, 16), this.marbleMat);
+    this.marble.castShadow = true;
+    this.marble.visible = false;
+
+    this.trailGeo.setAttribute('position', new BufferAttribute(new Float32Array(TRAIL_MAX * 3), 3).setUsage(DynamicDrawUsage));
+    this.trailGeo.setDrawRange(0, 0);
+    this.trailMat = new PointsMaterial({
+      color: COLORS.trail,
+      size: 6,
+      sizeAttenuation: false,
+      map: this.dot,
+      transparent: true,
+      opacity: 0.55,
+      alphaTest: 0.1,
+      depthWrite: false,
+    });
+    this.trail = new Points(this.trailGeo, this.trailMat);
+    this.trail.frustumCulled = false;
+    this.trail.visible = false;
+
+    this.confGeo.setAttribute('position', new BufferAttribute(this.confPos, 3).setUsage(DynamicDrawUsage));
+    this.confGeo.setAttribute('color', new BufferAttribute(this.confCol, 3).setUsage(DynamicDrawUsage));
+    this.confMat = new PointsMaterial({
+      size: 9,
+      sizeAttenuation: false,
+      vertexColors: true,
+      map: this.dot,
+      transparent: true,
+      alphaTest: 0.1,
+      depthWrite: false,
+    });
+    this.confetti = new Points(this.confGeo, this.confMat);
+    this.confetti.frustumCulled = false;
+    this.confetti.visible = false;
+
+    this.group.add(this.marble, this.trail, this.confetti);
+  }
+
+  private rand(): number {
+    // Tiny LCG: cosmetic randomness only, but reproducible.
+    this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
+    return this.seed / 4294967296;
+  }
+
+  /** Put the marble at a world position and roll it by the distance travelled since last call. */
+  setMarble(x: number, y: number, z: number): void {
+    this.marble.visible = true;
+    if (this.hasLast) {
+      const dx = x - this.last.x;
+      const dz = z - this.last.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1e-6) {
+        // Axis = up × travel direction; angle = distance / radius.
+        this.axis.set(dz / dist, 0, -dx / dist);
+        this.dq.setFromAxisAngle(this.axis, dist / MARBLE_RADIUS);
+        this.marble.quaternion.premultiply(this.dq);
+      }
+    }
+    this.last.set(x, y, z);
+    this.hasLast = true;
+    this.marble.position.set(x, y, z);
+  }
+
+  hideMarble(): void {
+    this.marble.visible = false;
+    this.hasLast = false;
+  }
+
+  /** Show the dotted trail from `count` xyz triples in `src`. */
+  showTrail(src: Float32Array, count: number): void {
+    const attr = this.trailGeo.getAttribute('position') as BufferAttribute;
+    const n = Math.min(count, TRAIL_MAX);
+    (attr.array as Float32Array).set(src.subarray(0, n * 3));
+    attr.needsUpdate = true;
+    this.trailGeo.setDrawRange(0, n);
+    this.trail.visible = n > 1;
+  }
+
+  hideTrail(): void {
+    this.trail.visible = false;
+  }
+
+  /** Burst of confetti at a world point. */
+  burst(x: number, y: number, z: number): void {
+    const c = new Color();
+    for (let i = 0; i < CONFETTI; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const sp = 1.2 + this.rand() * 2.6;
+      this.confPos[i * 3] = x;
+      this.confPos[i * 3 + 1] = y;
+      this.confPos[i * 3 + 2] = z;
+      this.confVel[i * 3] = Math.cos(a) * sp;
+      this.confVel[i * 3 + 1] = 3 + this.rand() * 3.5;
+      this.confVel[i * 3 + 2] = Math.sin(a) * sp;
+      this.confLife[i] = 1.4 + this.rand() * 1.0;
+      c.setHex(COLORS.confetti[i % COLORS.confetti.length]!);
+      this.confCol[i * 3] = c.r;
+      this.confCol[i * 3 + 1] = c.g;
+      this.confCol[i * 3 + 2] = c.b;
+    }
+    this.confActive = true;
+    this.confetti.visible = true;
+    (this.confGeo.getAttribute('color') as BufferAttribute).needsUpdate = true;
+  }
+
+  clearConfetti(): void {
+    this.confActive = false;
+    this.confetti.visible = false;
+  }
+
+  /** Advance confetti by `dt` seconds. */
+  update(dt: number): void {
+    if (!this.confActive) return;
+    let alive = 0;
+    for (let i = 0; i < CONFETTI; i++) {
+      const life = this.confLife[i]!;
+      if (life <= 0) {
+        this.confPos[i * 3 + 1] = -100;
+        continue;
+      }
+      alive++;
+      this.confLife[i] = life - dt;
+      this.confVel[i * 3 + 1] = this.confVel[i * 3 + 1]! - GRAVITY * dt;
+      this.confPos[i * 3] = this.confPos[i * 3]! + this.confVel[i * 3]! * dt;
+      this.confPos[i * 3 + 1] = this.confPos[i * 3 + 1]! + this.confVel[i * 3 + 1]! * dt;
+      this.confPos[i * 3 + 2] = this.confPos[i * 3 + 2]! + this.confVel[i * 3 + 2]! * dt;
+    }
+    (this.confGeo.getAttribute('position') as BufferAttribute).needsUpdate = true;
+    if (alive === 0) this.clearConfetti();
+  }
+
+  dispose(): void {
+    this.marble.geometry.dispose();
+    this.marbleMat.dispose();
+    this.tex?.dispose();
+    this.dot?.dispose();
+    this.trailGeo.dispose();
+    this.trailMat.dispose();
+    this.confGeo.dispose();
+    this.confMat.dispose();
+  }
+}
