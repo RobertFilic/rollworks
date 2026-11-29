@@ -1,0 +1,27 @@
+# Level format (v1)
+
+Type: `LevelFile` in `src/core/types.ts`. Files: `src/levels/data/<world>-<order>.json`.
+
+```json
+{
+  "format": 1,
+  "id": "w1-01",
+  "world": 1,
+  "order": 1,
+  "name": { "en": "First Roll", "sl": "Prvi kotal" },
+  "radius": 3,
+  "fixed": [
+    { "id": "start", "type": "start", "q": -2, "r": 1, "level": 0, "rot": 0 },
+    { "id": "goal",  "type": "goal",  "q": 0,  "r": -1, "level": 0, "rot": 0 }
+  ],
+  "tray": { "straight": 2 },
+  "solution": [ { "id": "s1", "type": "straight", "q": -1, "r": 0, "level": 0, "rot": 0 } ],
+  "par": 1
+}
+```
+
+Rules
+- `fixed` holds exactly one `start` and one `goal`.
+- `fixed + solution` must reach the goal in the simulation. QA replays it on every change.
+- `solution` must fit inside `tray` counts and on the board.
+- Stars: 1 = reached the goal, 2 = used ≤ `par + 1` tray pieces, 3 = used ≤ `par`.

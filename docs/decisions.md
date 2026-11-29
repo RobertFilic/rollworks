@@ -1,0 +1,14 @@
+# Decisions log
+
+One line each, newest last. Agents read this before every task.
+
+- 2026-11-29 — TypeScript + Vite + three.js + Vitest; PWA first, Capacitor later. *Why:* build plan.
+- 2026-11-29 — Flat-top axial hexes; side i faces −30°+60°·i; rotation in 60° steps adds to the side index. *Why:* one convention for all modules; `src/core/hex.ts` is the only place that knows it.
+- 2026-11-29 — Hex circumradius 1, level height 0.5, marble radius 0.16 (`src/core/constants.ts`). *Why:* readable numbers; tune via playtest.
+- 2026-11-29 — Simulation is pure TS at a fixed 120 Hz, separate from rendering. The renderer replays/interpolates sim states. *Why:* determinism and a headless solver.
+- 2026-11-29 — Phase 1 free flight is a hand-written ballistic integrator, not Rapier. Rapier arrives in phase 3 with trampolines/cannons/collisions, behind `src/physics`. *Why:* phase 1 only needs falling; avoids a WASM dependency and keeps determinism trivially testable.
+- 2026-11-29 — Pieces above level 0 get automatic support pillars; no support pieces. *Why:* fewer things for a 6-year-old to manage.
+- 2026-11-29 — Goal is a cup that accepts the marble from all six sides, and also catches a marble falling into it. *Why:* forgiving finish.
+- 2026-11-29 — On flat track the marble never drops below a cruise speed. *Why:* "marble stalls on a seam" risk; no unfair stops.
+- 2026-11-29 — Added `src/render` (owned by building & camera) for three.js scene and code-built piece meshes. *Why:* keeps `src/track` headless.
+- 2026-11-29 — Board/connection logic lives in `src/track/board.ts`; shared by builder and sim. *Why:* one source of truth for seams.
