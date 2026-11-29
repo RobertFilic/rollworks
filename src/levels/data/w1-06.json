@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "w1-06",
+  "world": 1,
+  "order": 6,
+  "name": {
+    "en": "Up on the Bridge",
+    "sl": "Na mostu"
+  },
+  "radius": 3,
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 1,
+      "level": 1,
+      "rot": 1
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 0,
+      "r": 1,
+      "level": 1,
+      "rot": 0
+    },
+    {
+      "id": "pier1",
+      "type": "straight",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "pier2",
+      "type": "straight",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    }
+  ],
+  "tray": {
+    "straight": 2,
+    "curve": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "straight",
+      "q": -2,
+      "r": 1,
+      "level": 1,
+      "rot": 1
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": -1,
+      "r": 1,
+      "level": 1,
+      "rot": 1
+    }
+  ],
+  "par": 2
+}

@@ -12,3 +12,6 @@ One line each, newest last. Agents read this before every task.
 - 2026-11-29 — On flat track the marble never drops below a cruise speed. *Why:* "marble stalls on a seam" risk; no unfair stops.
 - 2026-11-29 — Added `src/render` (owned by building & camera) for three.js scene and code-built piece meshes. *Why:* keeps `src/track` headless.
 - 2026-11-29 — Board/connection logic lives in `src/track/board.ts`; shared by builder and sim. *Why:* one source of truth for seams.
+- 2026-11-29 — All levels unlocked during playtests. *Why:* kids test any level; unlock order is decided after playtests.
+- 2026-11-29 — A level solution must be buildable by tapping: each piece sits at the lowest free level on its hex. Enforced by tests. *Why:* the simulator accepts floating pieces, kids can't build them.
+- 2026-11-29 — Stacking is allowed on fixed track pieces (not on start or goal). *Why:* levels use fixed "piers" to teach raised track.

@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "w1-04",
+  "world": 1,
+  "order": 4,
+  "name": {
+    "en": "Zig-Zag",
+    "sl": "Cik-cak"
+  },
+  "radius": 3,
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 0,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "curve": 2,
+    "straight": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "curve",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 2
+    },
+    {
+      "id": "s2",
+      "type": "curve",
+      "q": -1,
+      "r": 2,
+      "level": 0,
+      "rot": 5
+    }
+  ],
+  "par": 2
+}
