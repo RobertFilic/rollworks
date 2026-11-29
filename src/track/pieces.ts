@@ -6,7 +6,7 @@
  * and point straight out through the edge midpoint, so a marble keeps its speed
  * across the seam between two pieces.
  */
-import { LEVEL_HEIGHT } from '../core/constants';
+import { GRAVITY, HEX_SIZE, LEVEL_HEIGHT, MARBLE_RADIUS } from '../core/constants';
 import { sideMidpoint, toSide } from '../core/hex';
 import type { PieceDef, PieceType, PortDef, Side, TrayPieceType, Vec3 } from '../core/types';
 
@@ -132,16 +132,133 @@ function goal(): PieceDef {
   };
 }
 
+/** Join polylines end to start, dropping the duplicated joint points (no zero-length segments). */
+function join(...parts: Vec3[][]): Vec3[] {
+  const out: Vec3[] = [];
+  for (const part of parts) {
+    for (const p of part) {
+      const last = out[out.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) < 1e-9) continue;
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** Lift speed, world units / s. Slow enough to watch, fast enough not to bore. */
+export const LIFT_SPEED = 1.4;
+
+/** How many levels a lift raises the marble. */
+export const LIFT_RISE = 2;
+
+/**
+ * Lift: the marble rolls in on side 3 at the base, is carried straight up the
+ * centre at a steady speed, and rolls out on side 0, LIFT_RISE levels higher.
+ * Powered: gravity doesn't apply inside it.
+ */
+function lift(): PieceDef {
+  const top = LIFT_RISE * LEVEL_HEIGHT;
+  const up: Vec3[] = [];
+  for (let i = 0; i <= SAMPLES; i++) up.push({ x: 0, y: (top * i) / SAMPLES, z: 0 });
+  return {
+    type: 'lift',
+    height: LIFT_RISE + 1,
+    ports: [
+      { side: 3, level: 0 },
+      { side: 0, level: LIFT_RISE },
+    ],
+    paths: [
+      {
+        a: port(0),
+        b: port(1),
+        points: join(line(sideMidpoint(3), ORIGIN, 0, 0), up, line(ORIGIN, sideMidpoint(0), top, top)),
+        powered: LIFT_SPEED,
+      },
+    ],
+  };
+}
+
+/** Cannon muzzle height above the piece base (local y of the launch point). */
+export const CANNON_MUZZLE = 0.15;
+
+/** Hexes the cannon throws: it lands on the 3rd hex ahead, clearing the 2 in between. */
+export const CANNON_RANGE_HEXES = 3;
+
+/** Upward launch speed; sets the arc height (peak ≈ vy² / 2g ≈ 1.1 above the muzzle). */
+const CANNON_VY = 4.5;
+
+/** Catcher mouth height above its base (local y). */
+export const CATCHER_MOUTH = 0.35;
+
+/**
+ * Horizontal speed so that a marble fired from the muzzle comes down through a
+ * catcher's mouth on the same base level, CANNON_RANGE_HEXES hexes ahead.
+ */
+function cannonLaunch(): Vec3 {
+  const range = CANNON_RANGE_HEXES * Math.sqrt(3) * HEX_SIZE;
+  // Marble centre rises from muzzle+R and must come down to mouth+R: dy = mouth - muzzle.
+  const dy = CATCHER_MOUTH - CANNON_MUZZLE;
+  // dy = vy t - g t² / 2, descending root.
+  const t = (CANNON_VY + Math.sqrt(CANNON_VY * CANNON_VY - 2 * GRAVITY * dy)) / GRAVITY;
+  const vh = range / t;
+  const a = -Math.PI / 6; // side 0 direction
+  return { x: vh * Math.cos(a), y: CANNON_VY, z: vh * Math.sin(a) };
+}
+
+/**
+ * Cannon: the marble rolls in on side 3, up a short ramp to the muzzle at the
+ * centre, and is fired out over side 0 in a fixed arc (see cannonLaunch).
+ */
+function cannon(): PieceDef {
+  return {
+    type: 'cannon',
+    height: 1,
+    ports: [{ side: 3, level: 0 }],
+    paths: [
+      {
+        a: port(0),
+        b: { kind: 'launch' },
+        points: line(sideMidpoint(3), ORIGIN, 0, CANNON_MUZZLE),
+        launch: cannonLaunch(),
+      },
+    ],
+  };
+}
+
+/** Catcher funnel mouth radius (horizontal). Generous: kids aim by placement, not precision. */
+export const CATCHER_RADIUS = 0.7;
+
+/**
+ * Catcher: a funnel that catches a marble coming down through its mouth and
+ * rolls it out on side 0. The marble leaves at cruise speed.
+ */
+function catcher(): PieceDef {
+  return {
+    type: 'catcher',
+    height: 1,
+    ports: [{ side: 0, level: 0 }],
+    paths: [{ a: { kind: 'catch' }, b: port(0), points: line(ORIGIN, sideMidpoint(0), 0.12, 0) }],
+    catchZone: { centre: { x: 0, y: CATCHER_MOUTH, z: 0 }, radius: CATCHER_RADIUS, path: 0 },
+  };
+}
+
+// Keep the marble radius in view for anyone tuning the catcher: the marble's
+// centre crosses the mouth plane at CATCHER_MOUTH + MARBLE_RADIUS.
+export const CATCHER_CAPTURE_Y = CATCHER_MOUTH + MARBLE_RADIUS;
+
 export const PIECES: Readonly<Record<PieceType, PieceDef>> = {
   start: start(),
   goal: goal(),
   straight: straight(),
   curve: curve(),
   drop: drop(),
+  lift: lift(),
+  cannon: cannon(),
+  catcher: catcher(),
 };
 
-/** Tray order, as kids see it. Max 3 piece types until phase 2 passes. */
-export const TRAY_PIECES: readonly TrayPieceType[] = ['straight', 'curve', 'drop'];
+/** Tray order, as kids see it. World 1 uses the first three; world 2 adds the machines. */
+export const TRAY_PIECES: readonly TrayPieceType[] = ['straight', 'curve', 'drop', 'lift', 'cannon', 'catcher'];
 
 export function pieceDef(type: PieceType): PieceDef {
   return PIECES[type];

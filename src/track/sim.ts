@@ -6,7 +6,7 @@
  * riding a piece's path polyline under tangential gravity. In *air* it is a
  * ballistic point that may land back on a nearby track or in the goal cup.
  */
-import { MARBLE_RADIUS, SIM_DT, SIM_MAX_TICKS } from '../core/constants';
+import { GRAVITY, MARBLE_RADIUS, SIM_DT, SIM_MAX_TICKS } from '../core/constants';
 import { hexDistance, hexKey, localToWorld, worldToHex } from '../core/hex';
 import type { Layout, MarbleMode, MarbleState, MissReason, PathDef, Placement, SimOutcome, SimResult, Vec3 } from '../core/types';
 import { ballisticStep, buildWorldPath, catchOnPath, inGoalCup, sampleAt, type WorldPath } from '../physics/flight';
@@ -16,7 +16,7 @@ import { pieceDef } from './pieces';
 /** All tunables in one place. Changing these changes how every level feels. */
 export const TUNING = {
   /** Gravity, world units / s². Drives both slopes and free fall. */
-  G: 9,
+  G: GRAVITY,
   /** Linear rolling drag, 1/s. Small: it only trims speed over many seconds. */
   FRICTION: 0.05,
   /** Minimum speed on flat track, world units / s (about one hex per second). */

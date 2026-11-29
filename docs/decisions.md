@@ -15,3 +15,7 @@ One line each, newest last. Agents read this before every task.
 - 2026-11-29 — All levels unlocked during playtests. *Why:* kids test any level; unlock order is decided after playtests.
 - 2026-11-29 — A level solution must be buildable by tapping: each piece sits at the lowest free level on its hex. Enforced by tests. *Why:* the simulator accepts floating pieces, kids can't build them.
 - 2026-11-29 — Stacking is allowed on fixed track pieces (not on start or goal). *Why:* levels use fixed "piers" to teach raised track.
+- 2026-11-29 — Director asked for a harder world 2 with lifts, terrain (hills, water, gaps) and Incredible-Machine-style mechanics. Overrides "max 3 tray types until the phase 2 gate". *Why:* director's call.
+- 2026-11-29 — World 2 machines: lift (powered, +2 levels), cannon (fixed arc, lands 3 hexes ahead), catcher (funnel). Fixed cannon range instead of adjustable power. *Why:* kids aim by placement; one rule to learn.
+- 2026-11-29 — Terrain: water, void, rock (height in levels); lives in Layout so Board and sim share it. *Why:* one source of truth for what's buildable and what the marble hits.
+- 2026-11-29 — GRAVITY moved to core constants. *Why:* cannon aim is computed from it.

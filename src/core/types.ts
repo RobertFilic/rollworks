@@ -29,8 +29,13 @@ export type Rot = 0 | 1 | 2 | 3 | 4 | 5;
 // Pieces
 // ---------------------------------------------------------------------------
 
-/** Every piece type in the game. Phase 1: start, goal and three track pieces. */
-export type PieceType = 'start' | 'goal' | 'straight' | 'curve' | 'drop';
+/**
+ * Every piece type in the game.
+ * World 1: start, goal, straight, curve, drop. World 2 adds machines:
+ * lift (carries the marble up), cannon (fires it in a fixed arc), catcher (a funnel
+ * that catches a falling marble and sends it out along a track).
+ */
+export type PieceType = 'start' | 'goal' | 'straight' | 'curve' | 'drop' | 'lift' | 'cannon' | 'catcher';
 
 /** Piece types a player may place from the tray. start and goal are level fixtures. */
 export type TrayPieceType = Exclude<PieceType, 'start' | 'goal'>;
@@ -44,12 +49,19 @@ export interface PortDef {
 
 /**
  * One end of a track path. A path runs between two ports, or between a port and
- * the piece centre (spawn: the marble starts here; sink: reaching it wins).
+ * a special end inside the piece:
+ * - spawn: the marble starts here (start piece). A dead end otherwise.
+ * - sink: reaching it wins (goal piece).
+ * - launch: reaching it fires the marble into the air with PathDef.launch (cannon).
+ * - catch: a falling marble caught by PieceDef.catchZone is put here (catcher).
+ *   A dead end for a marble rolling backwards into it.
  */
 export type Endpoint =
   | { kind: 'port'; port: number /* index into PieceDef.ports */ }
   | { kind: 'spawn' }
-  | { kind: 'sink' };
+  | { kind: 'sink' }
+  | { kind: 'launch' }
+  | { kind: 'catch' };
 
 /** A track the marble can follow inside a piece. */
 export interface PathDef {
@@ -62,6 +74,23 @@ export interface PathDef {
    * straight out of the edge, so speed carries cleanly across seams.
    */
   points: readonly Vec3[];
+  /**
+   * Powered track (lift): the marble moves from a to b at exactly this speed,
+   * ignoring gravity and friction, whichever end it entered from.
+   */
+  powered?: number;
+  /** Launch velocity in the piece's local frame, used when the marble reaches a `launch` end. */
+  launch?: Vec3;
+}
+
+/** A funnel zone that catches a falling marble (catcher piece). Local frame. */
+export interface CatchZoneDef {
+  /** Centre of the funnel mouth. */
+  centre: Vec3;
+  /** Horizontal radius of the mouth. */
+  radius: number;
+  /** The path (index into PieceDef.paths) whose `catch` end receives the marble. */
+  path: number;
 }
 
 /** Static definition of a piece type. See src/track/pieces.ts. */
@@ -71,6 +100,7 @@ export interface PieceDef {
   height: number;
   ports: readonly PortDef[];
   paths: readonly PathDef[];
+  catchZone?: CatchZoneDef;
 }
 
 /** A piece placed on the board. */
@@ -85,9 +115,31 @@ export interface Placement {
   rot: Rot;
 }
 
+// ---------------------------------------------------------------------------
+// Terrain
+// ---------------------------------------------------------------------------
+
+/**
+ * A hex of special ground. Hexes without a tile are plain grass at level 0.
+ * - water: nothing can be built on it; a marble that falls in splashes.
+ * - void: an empty gap with no ground; nothing can be built; a marble falls through.
+ * - rock: a solid hill `height` levels tall (≥ 1). Pieces sit on its top; a
+ *   flying marble that hits its side or top ends the run.
+ */
+export type TerrainKind = 'water' | 'void' | 'rock';
+
+export interface TerrainTile {
+  q: number;
+  r: number;
+  kind: TerrainKind;
+  /** Rock only: height in levels, ≥ 1. */
+  height?: number;
+}
+
 /** Everything on the board at the moment Play is pressed. */
 export interface Layout {
   pieces: readonly Placement[];
+  terrain?: readonly TerrainTile[];
 }
 
 // ---------------------------------------------------------------------------
@@ -97,7 +149,13 @@ export interface Layout {
 export type SimOutcome = 'running' | 'goal' | 'miss' | 'timeout';
 
 /** Why a run ended in 'miss'. Drives the kid-facing hint. */
-export type MissReason = 'fell-off' | 'out-of-bounds' | 'rolled-back' | 'no-start';
+export type MissReason =
+  | 'fell-off' //   landed on the ground or a hilltop, or fell into a gap
+  | 'out-of-bounds'
+  | 'rolled-back' // rocked back and forth without reaching anything new
+  | 'no-start'
+  | 'splash' //     fell into water
+  | 'hit-wall'; //  flew into the side of a hill
 
 export type MarbleMode = 'track' | 'air' | 'done';
 
@@ -135,6 +193,8 @@ export interface LevelFile {
   name: { en: string; sl: string };
   /** Board is every hex within this distance of (0, 0). */
   radius: number;
+  /** Special ground (water, gaps, hills). Optional; world 1 has none. */
+  terrain?: TerrainTile[];
   /** Pieces the player cannot move: always includes exactly one start and one goal. */
   fixed: Placement[];
   /** Pieces the player can place, with counts. */

@@ -18,3 +18,24 @@ Source of truth: `src/track/pieces.ts`. Types: `PieceDef`, `PortDef`, `PathDef` 
 | drop | 2 | 0@1, 3@0 | line descending one level (eased) |
 
 Rendering builds meshes from paths, so art can replace them later without touching the sim.
+
+## World 2 machines (v2)
+
+| Piece | Height | Ports | Path | Special |
+|---|---|---|---|---|
+| lift | 3 | 3@0 in, 0@2 out | in to centre, straight up 2 levels, out | `powered: 1.4`: constant speed a→b, gravity ignored, whichever end the marble entered |
+| cannon | 1 | 3@0 | in → short ramp → `launch` end at centre (muzzle y 0.15) | `launch` velocity: lands through a catcher's mouth on the same base level exactly 3 hexes ahead (clears the 2 between; arc peaks ~1.1 above the muzzle, so it clears hills up to 2 levels above its base) |
+| catcher | 1 | 0@0 | `catch` end at centre → out side 0 | `catchZone`: mouth centre y 0.35, radius 0.7. A marble moving down through the mouth plane within the radius is caught and leaves at cruise speed |
+
+Simulation rules for the new endpoints:
+- **powered** path: speed is set to `powered` every tick, direction a→b. Entering at b pushes the marble back out at b.
+- **launch** end: switch to air with velocity = rotated `launch`, from the muzzle point. The cannon itself can't re-catch for the usual ignore window.
+- **catch** end: a dead end for a marble rolling backwards (bounce like spawn). Catching happens in air mode before generic catch-onto-track.
+
+## Terrain (v2)
+
+`LevelFile.terrain` / `Layout.terrain`: `{q, r, kind, height?}`.
+- **water** — not buildable. Marble below `WATER_LEVEL` + radius over it → miss `splash`.
+- **void** — not buildable, no ground. Marble keeps falling; below `VOID_DEPTH` → miss `fell-off`.
+- **rock** — solid hill `height` levels tall. Pieces sit at level ≥ height (`Board.groundLevel`). A flying marble entering the rock column: from above (top surface) → `fell-off`, from the side → `hit-wall`.
+- Plain hexes: grass at 0, as before.
