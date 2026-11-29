@@ -74,10 +74,22 @@ interface CompiledZone {
   atA: boolean;
 }
 
+/** A trampoline pad in world space. */
+interface CompiledBounce {
+  x: number;
+  z: number;
+  /** The y the marble's centre crosses when it touches the pad. */
+  planeY: number;
+  radius: number;
+  /** World-frame launch velocity. */
+  launch: Vec3;
+}
+
 interface CompiledPiece {
   placement: Placement;
   paths: CompiledPath[];
   zone: CompiledZone | null;
+  bounce: CompiledBounce | null;
   /** World position of the cup rim centre (goal pieces only). */
   goalCentre: Vec3 | null;
 }
@@ -102,8 +114,14 @@ function compilePiece(p: Placement): CompiledPiece {
       atA: path.a.kind === 'catch',
     };
   }
+  let bounce: CompiledBounce | null = null;
+  if (def.bounceZone) {
+    const bd = def.bounceZone;
+    const c = localToWorld(bd.centre, p, p.level, p.rot);
+    bounce = { x: c.x, z: c.z, planeY: c.y + MARBLE_RADIUS, radius: bd.radius, launch: rotateVec(bd.launch, p.rot) };
+  }
   const goalCentre = p.type === 'goal' ? localToWorld({ x: 0, y: 0, z: 0 }, p, p.level, p.rot) : null;
-  return { placement: p, paths, zone, goalCentre };
+  return { placement: p, paths, zone, bounce, goalCentre };
 }
 
 /** Index of the path in `piece` that has the given port at either end, or -1. */
@@ -410,6 +428,7 @@ export class Simulation {
     }
 
     // 2. Catcher funnels, then landing on a nearby track.
+    if (this.tryBounce()) return;
     if (this.tryCatchZone()) return;
     if (this.tryCatch()) return;
 
@@ -465,6 +484,47 @@ export class Simulation {
         return unreachable;
       }
     }
+  }
+
+  /**
+   * Trampolines. Same crossing test as the catcher funnel: the marble's centre
+   * crosses the pad plane going down inside the pad radius. It is put on the pad
+   * at the crossing point and thrown with the pad's launch velocity.
+   */
+  private tryBounce(): boolean {
+    const prev = this.prev;
+    const pos = this.pos;
+    if (this.vel.y >= 0) return false;
+    const h = worldToHex(pos.x, pos.z);
+    for (let dq = -1; dq <= 1; dq++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        if (dq + dr === 2 || dq + dr === -2) continue;
+        const list = this.byHex.get(hexKey({ q: h.q + dq, r: h.r + dr }));
+        if (!list) continue;
+        for (const piece of list) {
+          const b = piece.bounce;
+          if (!b) continue;
+          if (!(prev.y > b.planeY && pos.y <= b.planeY)) continue;
+          const t = (prev.y - b.planeY) / (prev.y - pos.y);
+          const x = prev.x + (pos.x - prev.x) * t;
+          const z = prev.z + (pos.z - prev.z) * t;
+          const dx = x - b.x;
+          const dz = z - b.z;
+          if (dx * dx + dz * dz > b.radius * b.radius) continue;
+          this.pos.x = x;
+          this.pos.y = b.planeY;
+          this.pos.z = z;
+          this.vel.x = b.launch.x;
+          this.vel.y = b.launch.y;
+          this.vel.z = b.launch.z;
+          this.ignorePiece = piece.placement.id;
+          this.ignoreUntil = this.tick + TUNING.CATCH_IGNORE_TICKS;
+          this.noteVisit(piece);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**

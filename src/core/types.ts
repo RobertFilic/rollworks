@@ -33,9 +33,19 @@ export type Rot = 0 | 1 | 2 | 3 | 4 | 5;
  * Every piece type in the game.
  * World 1: start, goal, straight, curve, drop. World 2 adds machines:
  * lift (carries the marble up), cannon (fires it in a fixed arc), catcher (a funnel
- * that catches a falling marble and sends it out along a track).
+ * that catches a falling marble and sends it out along a track), trampoline (a pad
+ * that bounces a falling marble up along its arrow).
  */
-export type PieceType = 'start' | 'goal' | 'straight' | 'curve' | 'drop' | 'lift' | 'cannon' | 'catcher';
+export type PieceType =
+  | 'start'
+  | 'goal'
+  | 'straight'
+  | 'curve'
+  | 'drop'
+  | 'lift'
+  | 'cannon'
+  | 'catcher'
+  | 'trampoline';
 
 /** Piece types a player may place from the tray. start and goal are level fixtures. */
 export type TrayPieceType = Exclude<PieceType, 'start' | 'goal'>;
@@ -93,6 +103,19 @@ export interface CatchZoneDef {
   path: number;
 }
 
+/**
+ * A springy pad (trampoline). A marble moving down through the pad plane within
+ * the radius is thrown with `launch` (local frame), whatever speed it arrived with.
+ */
+export interface BounceZoneDef {
+  /** Centre of the pad surface. */
+  centre: Vec3;
+  /** Horizontal radius of the pad. */
+  radius: number;
+  /** Launch velocity in the piece's local frame. */
+  launch: Vec3;
+}
+
 /** Static definition of a piece type. See src/track/pieces.ts. */
 export interface PieceDef {
   type: PieceType;
@@ -101,6 +124,7 @@ export interface PieceDef {
   ports: readonly PortDef[];
   paths: readonly PathDef[];
   catchZone?: CatchZoneDef;
+  bounceZone?: BounceZoneDef;
 }
 
 /** A piece placed on the board. */

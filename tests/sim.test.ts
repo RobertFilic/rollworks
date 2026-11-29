@@ -363,3 +363,41 @@ describe('cannon vs walls (the rule kids learn)', () => {
     expect(res.outcome).toBe('goal');
   });
 });
+
+describe('trampoline', () => {
+  // A raised track ends over (0,0); the marble falls onto the pad, bounces two hexes
+  // ahead and one level up into a catcher, then rolls into the goal.
+  const layout = (withCatcher = true): Placement[] => [
+    { id: 'start', type: 'start', q: -2, r: 2, level: 1, rot: 0 },
+    { id: 's', type: 'straight', q: -1, r: 1, level: 1, rot: 0 },
+    { id: 't', type: 'trampoline', q: 0, r: 0, level: 0, rot: 0 },
+    ...(withCatcher ? [{ id: 'k', type: 'catcher' as const, q: 2, r: -2, level: 1, rot: 0 as const }] : []),
+    { id: 'g', type: 'goal', q: 3, r: -3, level: 1, rot: 0 },
+  ];
+
+  it('bounces a falling marble up into a catcher one level higher, two hexes ahead', () => {
+    const res = simulate({ pieces: layout() }, { radius: 4 });
+    expect(res.outcome).toBe('goal');
+    // It really went up: the trail peaks well above the track it fell from.
+    const peak = Math.max(...res.trail.map((p) => p.y));
+    expect(peak).toBeGreaterThan(1.5);
+  });
+
+  it('works at every rotation of the whole layout', () => {
+    for (let k = 1 as Rot; k < 6; k = (k + 1) as Rot) {
+      const rotated = layout().map((p) => {
+        // Rotate positions about the origin by k sides: axial rotation by 60° steps.
+        let q = p.q;
+        let r = p.r;
+        for (let i = 0; i < k; i++) [q, r] = [-r, q + r];
+        return { ...p, q, r, rot: ((p.rot + k) % 6) as Rot };
+      });
+      expect(simulate({ pieces: rotated }, { radius: 4 }).outcome).toBe('goal');
+    }
+  });
+
+  it('without a catcher the marble comes down on the ground', () => {
+    const res = simulate({ pieces: layout(false) }, { radius: 4 });
+    expect(res.outcome).toBe('miss');
+  });
+});

@@ -257,6 +257,50 @@ function catcher(): PieceDef {
 // centre crosses the mouth plane at CATCHER_MOUTH + MARBLE_RADIUS.
 export const CATCHER_CAPTURE_Y = CATCHER_MOUTH + MARBLE_RADIUS;
 
+/** Trampoline pad height above its base (local y). */
+export const TRAMPOLINE_PAD = 0.15;
+
+/** Hexes a trampoline throws the marble: it lands on the 2nd hex ahead. */
+export const TRAMPOLINE_RANGE_HEXES = 2;
+
+/** Levels higher than the trampoline's base the marble lands (into a catcher's mouth). */
+export const TRAMPOLINE_RISE = 1;
+
+/** Trampoline pad radius (horizontal). As generous as the catcher. */
+export const TRAMPOLINE_RADIUS = 0.7;
+
+/** Flight time from pad to the catcher mouth, seconds. Peak ≈ 1.7 above the pad. */
+const TRAMPOLINE_FLIGHT_TIME = 1.1;
+
+/**
+ * Bounce velocity: from the pad, the marble comes down through the mouth of a
+ * catcher TRAMPOLINE_RISE levels higher, TRAMPOLINE_RANGE_HEXES hexes ahead (side 0).
+ */
+function trampolineLaunch(): Vec3 {
+  const range = TRAMPOLINE_RANGE_HEXES * Math.sqrt(3) * HEX_SIZE;
+  const dy = TRAMPOLINE_RISE * LEVEL_HEIGHT + CATCHER_MOUTH - TRAMPOLINE_PAD;
+  const t = TRAMPOLINE_FLIGHT_TIME;
+  const vy = (dy + (GRAVITY * t * t) / 2) / t;
+  const vh = range / t;
+  const a = -Math.PI / 6; // side 0 direction
+  return { x: vh * Math.cos(a), y: vy, z: vh * Math.sin(a) };
+}
+
+/**
+ * Trampoline: no track. A marble that falls onto the pad is thrown up along the
+ * pad's arrow (side 0), landing 2 hexes ahead and 1 level higher. Predictable on
+ * purpose: kids aim by placement, the same way as with the cannon.
+ */
+function trampoline(): PieceDef {
+  return {
+    type: 'trampoline',
+    height: 1,
+    ports: [],
+    paths: [],
+    bounceZone: { centre: { x: 0, y: TRAMPOLINE_PAD, z: 0 }, radius: TRAMPOLINE_RADIUS, launch: trampolineLaunch() },
+  };
+}
+
 export const PIECES: Readonly<Record<PieceType, PieceDef>> = {
   start: start(),
   goal: goal(),
@@ -266,10 +310,19 @@ export const PIECES: Readonly<Record<PieceType, PieceDef>> = {
   lift: lift(),
   cannon: cannon(),
   catcher: catcher(),
+  trampoline: trampoline(),
 };
 
 /** Tray order, as kids see it. World 1 uses the first three; world 2 adds the machines. */
-export const TRAY_PIECES: readonly TrayPieceType[] = ['straight', 'curve', 'drop', 'lift', 'cannon', 'catcher'];
+export const TRAY_PIECES: readonly TrayPieceType[] = [
+  'straight',
+  'curve',
+  'drop',
+  'lift',
+  'cannon',
+  'catcher',
+  'trampoline',
+];
 
 export function pieceDef(type: PieceType): PieceDef {
   return PIECES[type];

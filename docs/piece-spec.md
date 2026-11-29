@@ -40,3 +40,8 @@ Simulation rules for the new endpoints:
 - **rock** — solid hill `height` levels tall. Pieces sit at level ≥ height (`Board.groundLevel`). A flying marble entering the rock column: from above (top surface) → `fell-off`, from the side → `hit-wall`.
 - Plain hexes: grass at 0, as before.
 - **rock style**: `"style": "wall"` draws stone blocks instead of a grassy hill. Same rules. Walls of different heights are a core world-2 idea: ≤ 2 levels above a cannon's base it jumps them, taller ones need a lift and track across the top.
+
+### Trampoline
+| Piece | Height | Ports | Special |
+|---|---|---|---|
+| trampoline | 1 | none | `bounceZone`: pad at y 0.15, radius 0.7. A marble moving down through the pad plane inside the radius is thrown along side 0 and comes down through the mouth of a catcher **2 hexes ahead, 1 level higher** (1.1 s flight, peak ≈ 1.7 above the pad). Arrival speed doesn't matter. Feed it by rolling off an open track end one hex before it, or with a cannon. |
