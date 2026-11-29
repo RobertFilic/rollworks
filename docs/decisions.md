@@ -22,3 +22,4 @@ One line each, newest last. Agents read this before every task.
 - 2026-11-29 — Rock tiles get an optional `style: 'wall'` (looks only). Walls of different heights are a world-2 puzzle element. *Why:* director asked for walls of varying height.
 - 2026-11-29 — Cannon arc: 1.25 s flight; clears walls ≤ 2 levels above its base on both crossed hexes, crashes into ≥ 3. Cannon feed ramp is powered (1.8) instead of a hidden sim rule. *Why:* physics lead found the first arc didn't match the spec and slow marbles rolled back.
 - 2026-11-29 — Trampoline: fixed bounce (2 hexes ahead, 1 level up), not physical reflection. *Why:* kids aim by placement; a realistic bounce depends on arrival speed and angle and can't be planned.
+- 2026-11-29 — Engine portability: src/core, src/track, src/physics, src/levels and src/build/buildState stay free of three.js and browser APIs. *Why:* keeps a later move to Unity/Godot a translation job (≈50% of the code, verified by the same tests).

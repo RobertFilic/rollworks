@@ -23,6 +23,8 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 | Q13 | 🟢 | The cannon reads as a dark blob from the default camera. Make it clearer, and add a muzzle puff on launch | Design | Any cannon level |
 | Q3 | 🟡 | Phase 1 playtest with the kids: can they build a working run without help? | You | Note where they get stuck; that note is the gate |
 
+| Q14 | 🟡 | Level editor: review the clickable mockup (Land → Build → Puzzle → Test → Share, link + QR sharing, aim preview for cannons/trampolines) | You | https://claude.ai/artifact/Y9GhGnhmDtcYRSggaB3YLF |
+
 ## Ideas (things you may not have considered)
 
 | Id | Pri | Idea | From |
