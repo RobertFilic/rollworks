@@ -39,3 +39,4 @@ Simulation rules for the new endpoints:
 - **void** — not buildable, no ground. Marble keeps falling; below `VOID_DEPTH` → miss `fell-off`.
 - **rock** — solid hill `height` levels tall. Pieces sit at level ≥ height (`Board.groundLevel`). A flying marble entering the rock column: from above (top surface) → `fell-off`, from the side → `hit-wall`.
 - Plain hexes: grass at 0, as before.
+- **rock style**: `"style": "wall"` draws stone blocks instead of a grassy hill. Same rules. Walls of different heights are a core world-2 idea: ≤ 2 levels above a cannon's base it jumps them, taller ones need a lift and track across the top.

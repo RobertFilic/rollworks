@@ -134,6 +134,13 @@ export interface TerrainTile {
   kind: TerrainKind;
   /** Rock only: height in levels, ≥ 1. */
   height?: number;
+  /**
+   * Rock only, looks only: 'hill' (default, grassy top) or 'wall' (stone blocks).
+   * Both play the same: solid, buildable on top, a flying marble crashes into them.
+   * Rows of walls at different heights decide the puzzle: up to 2 levels above a
+   * cannon's base it can jump over; taller walls need a lift and a track across the top.
+   */
+  style?: 'hill' | 'wall';
 }
 
 /** Everything on the board at the moment Play is pressed. */
