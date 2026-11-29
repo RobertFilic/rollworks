@@ -10,6 +10,7 @@ export const PIECE_COLORS: Readonly<Record<PieceType, number>> = {
   lift: 0x16c4b2,
   cannon: 0xf2634f,
   catcher: 0x9bd62e,
+  trampoline: 0xff4fc8,
 };
 
 export const COLORS = {
@@ -27,6 +28,9 @@ export const COLORS = {
   highlight: 0xffffff,
   trail: 0xffffff,
   barrel: 0x3a3f6b,
+  trampolinePad: 0x2a3a9a,
+  trampolineArrow: 0xffe14a,
+  spring: 0xe8eefc,
   glass: 0xcdf3ff,
   water: 0x3fa7ff,
   waterBed: 0xf1dca0,

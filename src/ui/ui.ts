@@ -24,6 +24,8 @@ const ICON_OFFSET_DEG: Record<TrayPieceType, number> = {
   lift: 90,
   cannon: 90,
   catcher: 90,
+  // Trampoline: arrow on the pad points toward side 0, like the machines above.
+  trampoline: 90,
 };
 
 export interface UiHandlers {
@@ -204,8 +206,8 @@ export class GameUI {
       }
       b.classList.toggle('empty', left <= 0);
     }
-    // Up to 3 piece types fit one row with eraser and turn; more wrap into two rows of 4.
-    this.tools.dataset.rows = shown > 3 ? '2' : '1';
+    // Up to 3 piece types fit one row with eraser and turn; 4-6 wrap into two rows of 4; 7 (+eraser +turn = 9) go in 5 columns.
+    this.tools.dataset.rows = shown > 6 ? '3' : shown > 3 ? '2' : '1';
     this.resetBtn.hidden = state.trayLimit === undefined;
   }
 

@@ -255,6 +255,8 @@ function boot(): void {
     '5': () => selectTool('cannon'),
     '6': () => selectTool('catcher'),
     '7': () => selectTool('erase'),
+    '8': () => selectTool('trampoline'),
+    '9': () => selectTool('erase'),
     escape: () => {
       if (phase !== 'building') stop();
     },

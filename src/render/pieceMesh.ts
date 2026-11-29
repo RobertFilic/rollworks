@@ -28,7 +28,7 @@ import {
   Vector2,
 } from 'three';
 import { HEX_SIZE, MARBLE_RADIUS } from '../core/constants';
-import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, pieceDef } from '../track/pieces';
+import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, TRAMPOLINE_PAD, TRAMPOLINE_RADIUS, pieceDef } from '../track/pieces';
 import type { PieceType } from '../core/types';
 import { sideAngle } from '../core/hex';
 import { LEVEL_HEIGHT } from '../core/constants';
@@ -59,7 +59,7 @@ export interface PieceView {
 
 type AddFn = (geo: BufferGeometry, m: Material, x?: number, y?: number, z?: number) => Mesh;
 
-const MAT_KEYS = ['body', 'trough', 'pillar', 'ring', 'cup', 'flag', 'pole', 'barrel', 'glass'] as const;
+const MAT_KEYS = ['body', 'trough', 'pillar', 'ring', 'cup', 'flag', 'pole', 'barrel', 'glass', 'pad', 'arrow', 'spring'] as const;
 type MatKey = (typeof MAT_KEYS)[number];
 
 export class PieceMeshFactory {
@@ -103,7 +103,9 @@ export class PieceMeshFactory {
     } else {
       add(this.geo('plate', () => hexPrism(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH)), mat('body'));
       const def = pieceDef(type);
-      if (type === 'lift') {
+      if (type === 'trampoline') {
+        this.addTrampoline(add, mat);
+      } else if (type === 'lift') {
         this.addLift(add, mat, def.paths[0]!);
       } else {
         def.paths.forEach((path, i) => {
@@ -190,6 +192,49 @@ export class PieceMeshFactory {
     }
   }
 
+  /**
+   * Trampoline: frame ring, springs and a round pad whose top sits at TRAMPOLINE_PAD,
+   * with a bold arrow painted toward side 0 (the bounce direction).
+   */
+  private addTrampoline(add: AddFn, mat: (k: MatKey) => Material): void {
+    const R = TRAMPOLINE_RADIUS;
+    const top = TRAMPOLINE_PAD;
+    const frameY = top - 0.05;
+    add(this.geo('tramp-frame', () => new TorusGeometry(R + 0.04, 0.075, 10, 40).rotateX(Math.PI / 2).translate(0, frameY, 0)), mat('ring'));
+    add(this.geo('tramp-pad', () => new CylinderGeometry(R, R, 0.05, 40).translate(0, top - 0.025, 0)), mat('pad'));
+    add(this.geo('tramp-hub', () => new CylinderGeometry(0.18, 0.22, 0.1, 16).translate(0, PLATE_TOP + 0.05, 0)), mat('spring'));
+    const springGeo = this.geo('tramp-spring', () => {
+      const n = 40;
+      const c: Vector3[] = [];
+      const h = frameY - 0.06 - PLATE_TOP;
+      for (let k = 0; k <= n; k++) {
+        const a = (k / n) * 4 * Math.PI * 2;
+        c.push(new Vector3(Math.cos(a) * 0.055, (k / n) * h, Math.sin(a) * 0.055));
+      }
+      return new TubeGeometry(new CatmullRomCurve3(c), 120, 0.02, 5, false);
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      add(springGeo, mat('spring'), Math.cos(a) * (R - 0.02), PLATE_TOP, Math.sin(a) * (R - 0.02));
+    }
+    // Arrow lying on the pad, pointing along side 0.
+    add(
+      this.geo('tramp-arrow', () => {
+        const s = new Shape();
+        s.moveTo(-0.5, -0.14);
+        s.lineTo(0.08, -0.14);
+        s.lineTo(0.08, -0.36);
+        s.lineTo(0.58, 0);
+        s.lineTo(0.08, 0.36);
+        s.lineTo(0.08, 0.14);
+        s.lineTo(-0.5, 0.14);
+        s.closePath();
+        return new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(-sideAngle(0)).translate(0, top + 0.012, 0);
+      }),
+      mat('arrow'),
+    );
+  }
+
   /** Catcher: a wide funnel with an opening on side 0 for the out-trough. */
   private addCatcher(add: AddFn, mat: (k: MatKey) => Material): void {
     add(this.geo('catcher-troughs', () => troughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), mat('trough'));
@@ -239,6 +284,9 @@ export class PieceMeshFactory {
       pole: COLORS.pole,
       barrel: COLORS.barrel,
       glass: COLORS.glass,
+      pad: COLORS.trampolinePad,
+      arrow: COLORS.trampolineArrow,
+      spring: COLORS.spring,
     }[key];
     const std = new MeshStandardMaterial({
       color: variant === 'bad' ? COLORS.ghostBad : base,

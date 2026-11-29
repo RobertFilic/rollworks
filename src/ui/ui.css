@@ -121,6 +121,9 @@ body[data-phase='finished'] .ui-play { background: #3aa0ff; box-shadow: 0 4px 0 
 .ui-tools[data-rows='2'] { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; }
 .ui-tools[data-rows='2'] .ui-tool { height: 60px; }
 
+.ui-tools[data-rows='3'] { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; }
+.ui-tools[data-rows='3'] .ui-tool { height: 60px; }
+
 @media (max-width: 380px) {
   .ui-tools { gap: 5px; padding: 6px; }
   .ui-tool { width: 56px; }
