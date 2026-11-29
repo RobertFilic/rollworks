@@ -1,0 +1,169 @@
+{
+  "format": 1,
+  "id": "w2-06",
+  "world": 2,
+  "order": 6,
+  "name": {
+    "en": "Boing!",
+    "sl": "Boing!"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "rock",
+      "height": 1
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 0,
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 2,
+      "r": 1,
+      "level": 2,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "curve": 2,
+    "trampoline": 1,
+    "catcher": 1,
+    "straight": 1,
+    "drop": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "curve",
+      "q": -2,
+      "r": 0,
+      "level": 2,
+      "rot": 2
+    },
+    {
+      "id": "s2",
+      "type": "curve",
+      "q": -2,
+      "r": 1,
+      "level": 2,
+      "rot": 5
+    },
+    {
+      "id": "s3",
+      "type": "trampoline",
+      "q": -1,
+      "r": 1,
+      "level": 1,
+      "rot": 1
+    },
+    {
+      "id": "s4",
+      "type": "catcher",
+      "q": 1,
+      "r": 1,
+      "level": 2,
+      "rot": 1
+    }
+  ],
+  "par": 4
+}

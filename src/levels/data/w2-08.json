@@ -1,0 +1,365 @@
+{
+  "format": 1,
+  "id": "w2-08",
+  "world": 2,
+  "order": 8,
+  "name": {
+    "en": "Canyon",
+    "sl": "Kanjon"
+  },
+  "radius": 4,
+  "terrain": [
+    {
+      "q": -4,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -4,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": -2,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 4,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -3,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 3,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 4,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": -4,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 4,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 3,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": -4,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": 3,
+      "r": -2,
+      "kind": "void"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 3,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": 4,
+      "r": -4,
+      "kind": "void"
+    },
+    {
+      "q": 4,
+      "r": -3,
+      "kind": "void"
+    },
+    {
+      "q": 4,
+      "r": -2,
+      "kind": "void"
+    },
+    {
+      "q": 4,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 4,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -4,
+      "r": 4,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -3,
+      "r": 3,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "rock",
+      "height": 4
+    },
+    {
+      "q": 1,
+      "r": -2,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": -4,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 2,
+      "r": -2,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 3,
+      "r": -3,
+      "kind": "rock",
+      "height": 2
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -4,
+      "r": 4,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 1,
+      "r": -4,
+      "level": 2,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "curve": 1,
+    "drop": 3,
+    "lift": 1,
+    "trampoline": 1,
+    "catcher": 1,
+    "cannon": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "trampoline",
+      "q": -3,
+      "r": 3,
+      "level": 1,
+      "rot": 0
+    },
+    {
+      "id": "s2",
+      "type": "catcher",
+      "q": -1,
+      "r": 1,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s3",
+      "type": "lift",
+      "q": 0,
+      "r": 0,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "curve",
+      "q": 1,
+      "r": -1,
+      "level": 4,
+      "rot": 3
+    },
+    {
+      "id": "s5",
+      "type": "drop",
+      "q": 1,
+      "r": -2,
+      "level": 3,
+      "rot": 2
+    },
+    {
+      "id": "s6",
+      "type": "drop",
+      "q": 1,
+      "r": -3,
+      "level": 2,
+      "rot": 2
+    }
+  ],
+  "par": 6
+}

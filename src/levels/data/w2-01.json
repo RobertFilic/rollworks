@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "id": "w2-01",
+  "world": 2,
+  "order": 1,
+  "name": {
+    "en": "Going Up",
+    "sl": "Gor!"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 2,
+      "r": -2,
+      "kind": "rock",
+      "height": 1
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 3,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 0,
+      "r": -1,
+      "level": 2,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "straight": 1,
+    "curve": 1,
+    "lift": 1,
+    "drop": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "straight",
+      "q": -2,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s2",
+      "type": "lift",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": 0,
+      "r": 0,
+      "level": 2,
+      "rot": 3
+    }
+  ],
+  "par": 3
+}

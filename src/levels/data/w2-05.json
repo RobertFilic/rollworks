@@ -1,0 +1,200 @@
+{
+  "format": 1,
+  "id": "w2-05",
+  "world": 2,
+  "order": 5,
+  "name": {
+    "en": "Low Wall, High Wall",
+    "sl": "Nizek zid, visok zid"
+  },
+  "radius": 4,
+  "terrain": [
+    {
+      "q": 0,
+      "r": -4,
+      "kind": "rock",
+      "height": 4,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "rock",
+      "height": 1,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "rock",
+      "height": 2,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "rock",
+      "height": 4,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "rock",
+      "height": 2,
+      "style": "wall"
+    },
+    {
+      "q": 0,
+      "r": 4,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": -4,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "kind": "rock",
+      "height": 4,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": -2,
+      "kind": "rock",
+      "height": 2,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "rock",
+      "height": 4,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "rock",
+      "height": 3,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "rock",
+      "height": 1,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "rock",
+      "height": 2,
+      "style": "wall"
+    },
+    {
+      "q": 1,
+      "r": 3,
+      "kind": "rock",
+      "height": 4,
+      "style": "wall"
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -4,
+      "r": 4,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 3,
+      "r": -4,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "straight": 3,
+    "curve": 1,
+    "cannon": 1,
+    "catcher": 1,
+    "drop": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "curve",
+      "q": -4,
+      "r": 3,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s3",
+      "type": "straight",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "cannon",
+      "q": -1,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s5",
+      "type": "catcher",
+      "q": 2,
+      "r": -3,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "par": 5
+}
