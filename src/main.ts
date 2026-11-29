@@ -20,6 +20,8 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   'out-of-bounds': 'missOut',
   'rolled-back': 'missBack',
   'no-start': 'missStart',
+  splash: 'missSplash',
+  'hit-wall': 'missWall',
 };
 
 function boot(): void {
@@ -112,7 +114,7 @@ function boot(): void {
       ui.setTray(state);
       ui.setTrayRotation(state.rotation, gs.iso.step);
     });
-    gs.setBoard(state.radius);
+    gs.setBoard(state.radius, state.terrain);
     gs.syncPieces(state.all);
     gs.setActive(null);
     ui.setPhase('building');
@@ -249,7 +251,10 @@ function boot(): void {
     '1': () => selectTool('straight'),
     '2': () => selectTool('curve'),
     '3': () => selectTool('drop'),
-    '4': () => selectTool('erase'),
+    '4': () => selectTool('lift'),
+    '5': () => selectTool('cannon'),
+    '6': () => selectTool('catcher'),
+    '7': () => selectTool('erase'),
     escape: () => {
       if (phase !== 'building') stop();
     },

@@ -3,9 +3,9 @@
  * rules for adding / removing / rotating. No three.js, no DOM: testable in node.
  */
 import { toRot } from '../core/hex';
-import type { Hex, Layout, Placement, Rot, TrayPieceType } from '../core/types';
+import type { Hex, Layout, Placement, Rot, TerrainTile, TrayPieceType } from '../core/types';
 import { Board, type PlacementProblem } from '../track/board';
-import { pieceDef } from '../track/pieces';
+import { pieceDef, TRAY_PIECES } from '../track/pieces';
 
 /** The level-independent part of a board: its size and the pieces that can't be moved. */
 export interface BoardSetup {
@@ -13,6 +13,8 @@ export interface BoardSetup {
   fixed: readonly Placement[];
   /** Pieces the player may place. undefined = unlimited (Free build). */
   tray?: Readonly<Partial<Record<TrayPieceType, number>>>;
+  /** Water, gaps and hills. Optional; world 1 has none. */
+  terrain?: readonly TerrainTile[];
 }
 
 /** What the player has selected: a tray piece to place, or the eraser. */
@@ -30,6 +32,8 @@ export interface Preview {
 export class BuildState {
   readonly radius: number;
   private readonly fixedPieces: readonly Placement[];
+  /** Special ground; never changes while the board is open. */
+  readonly terrain: readonly TerrainTile[];
   private placedPieces: Placement[] = [];
   private counter = 1;
   private cachedBoard: Board | null = null;
@@ -46,9 +50,10 @@ export class BuildState {
   constructor(setup: BoardSetup) {
     this.radius = setup.radius;
     this.fixedPieces = setup.fixed;
+    this.terrain = setup.terrain ?? [];
     this.trayLimit = setup.tray;
     // Start with a piece the level actually offers.
-    const first = (['straight', 'curve', 'drop'] as const).find((t) => this.inTray(t));
+    const first = TRAY_PIECES.find((t) => this.inTray(t));
     if (first) this.tool = first;
   }
 
@@ -87,7 +92,7 @@ export class BuildState {
 
   /** The layout handed to the simulation. */
   toLayout(): Layout {
-    return { pieces: this.all };
+    return { pieces: this.all, terrain: this.terrain };
   }
 
   board(): Board {
@@ -139,7 +144,7 @@ export class BuildState {
     if (act) {
       const turned: Placement = { ...act, rot: toRot(act.rot + step) };
       const others = this.all.filter((p) => p.id !== act.id);
-      if (new Board({ pieces: others }, this.radius).canPlace(turned) === null) {
+      if (new Board({ pieces: others, terrain: this.terrain }, this.radius).canPlace(turned) === null) {
         this.placedPieces = this.placedPieces.map((p) => (p === act ? turned : p));
         this.rotation = turned.rot;
         this.changed();

@@ -24,12 +24,12 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LEVEL_HEIGHT } from '../core/constants';
-import { corner, hexToWorld, rotToYaw } from '../core/hex';
-import type { Hex, Placement, Vec3 } from '../core/types';
+import { corner, hexKey, hexToWorld, rotToYaw } from '../core/hex';
+import type { Hex, Placement, TerrainTile, Vec3 } from '../core/types';
 import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
-import { BoardMesh, TILE_TOP } from './boardMesh';
+import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { MarbleView } from './marbleView';
 import { COLORS } from './palette';
 import { PieceMeshFactory, PLATE_BOTTOM, PLATE_TOP, type PieceView, type PieceVariant } from './pieceMesh';
@@ -52,15 +52,15 @@ interface Entry {
 }
 
 /** Support length under a piece: from its plate down to the ground or the piece below. */
-function supportLength(p: Placement, all: readonly Placement[]): number {
-  if (p.level === 0) return 0;
-  let topLevel = 0;
+function supportLength(p: Placement, all: readonly Placement[], groundLevel: number): number {
+  if (p.level <= groundLevel) return 0;
+  let topLevel = groundLevel;
   for (const o of all) {
     if (o === p || o.q !== p.q || o.r !== p.r) continue;
     const top = o.level + pieceDef(o.type).height;
     if (top <= p.level && top > topLevel) topLevel = top;
   }
-  const bottomY = topLevel === 0 ? TILE_TOP : (topLevel - 1) * LEVEL_HEIGHT + 0.14;
+  const bottomY = topLevel === groundLevel ? (groundLevel === 0 ? TILE_TOP : rockTop(groundLevel)) : (topLevel - 1) * LEVEL_HEIGHT + 0.14;
   return p.level * LEVEL_HEIGHT + PLATE_BOTTOM - bottomY;
 }
 
@@ -83,6 +83,8 @@ export class GameScene {
   private readonly env: Texture;
   private readonly pmrem: PMREMGenerator;
   private readonly sun: DirectionalLight;
+  private readonly rockHeights = new Map<string, number>();
+  private timeS = 0;
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
 
@@ -163,12 +165,14 @@ export class GameScene {
    * Switch to a board of another size: frees the old ground, drops every piece
    * view and re-fits the camera. The shared piece factory and marble are kept.
    */
-  setBoard(boardRadius: number): void {
+  setBoard(boardRadius: number, terrain: readonly TerrainTile[] = []): void {
+    this.rockHeights.clear();
+    for (const t of terrain) if (t.kind === 'rock') this.rockHeights.set(hexKey(t), Math.max(1, t.height ?? 1));
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
     this.entries.clear();
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
-    this.boardMesh = new BoardMesh(boardRadius);
+    this.boardMesh = new BoardMesh(boardRadius, terrain);
     this.scene.add(this.boardMesh.group);
     this.activeId = null;
     this.activeRing.visible = false;
@@ -193,7 +197,7 @@ export class GameScene {
     const seen = new Set<string>();
     for (const p of all) {
       seen.add(p.id);
-      const support = supportLength(p, all);
+      const support = supportLength(p, all, this.groundOf(p));
       const key = `${p.type}|${p.q}|${p.r}|${p.level}|${support.toFixed(3)}`;
       const existing = this.entries.get(p.id);
       if (existing?.key === key) {
@@ -229,6 +233,16 @@ export class GameScene {
     }
   }
 
+  private groundOf(h: Hex): number {
+    return this.rockHeights.get(hexKey(h)) ?? 0;
+  }
+
+  /** World y of the ground surface of a hex (tile top, or a hill's top). */
+  groundY(h: Hex): number {
+    const r = this.rockHeights.get(hexKey(h));
+    return r === undefined ? TILE_TOP : rockTop(r);
+  }
+
   private place(obj: Object3D, p: { q: number; r: number; level: number; rot: Placement['rot'] }): void {
     const w = hexToWorld(p, p.level);
     obj.position.set(w.x, w.y, w.z);
@@ -255,6 +269,8 @@ export class GameScene {
 
   /** Advance piece turn animations. Cheap: only touches entries that are turning. */
   update(dtMs: number): void {
+    this.timeS += dtMs / 1000;
+    this.boardMesh.update(this.timeS);
     for (const e of this.entries.values()) {
       if (e.turnT >= TURN_MS) continue;
       e.turnT = Math.min(e.turnT + dtMs, TURN_MS);
@@ -289,14 +305,14 @@ export class GameScene {
       this.scene.add(view.group);
     }
     this.place(view.group, pv.placement);
-    view.setSupport(supportLength(pv.placement, all));
+    view.setSupport(supportLength(pv.placement, all, this.groundOf(pv.placement)));
     view.group.visible = true;
     this.activeGhost = view;
   }
 
   /** Highlight the hovered hex on the ground. */
   setHighlight(h: Hex | null, bad = false): void {
-    this.boardMesh.setHighlight(h, TILE_TOP + 0.005, bad);
+    this.boardMesh.setHighlight(h, h ? this.groundY(h) + 0.005 : 0, bad);
   }
 
   /** World-space ray under a pointer, from client pixel coordinates. */

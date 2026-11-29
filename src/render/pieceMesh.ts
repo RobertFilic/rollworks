@@ -11,6 +11,8 @@
 import {
   BufferGeometry,
   Color,
+  CatmullRomCurve3,
+  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -21,13 +23,17 @@ import {
   Shape,
   ShapeGeometry,
   TorusGeometry,
+  TubeGeometry,
+  Vector3,
   Vector2,
 } from 'three';
-import { HEX_SIZE } from '../core/constants';
-import { GOAL_CUP_DEPTH, pieceDef } from '../track/pieces';
+import { HEX_SIZE, MARBLE_RADIUS } from '../core/constants';
+import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, pieceDef } from '../track/pieces';
 import type { PieceType } from '../core/types';
 import { sideAngle } from '../core/hex';
+import { LEVEL_HEIGHT } from '../core/constants';
 import { COLORS, PIECE_COLORS } from './palette';
+import type { PathDef } from '../core/types';
 import { hexPrism } from './hexShape';
 import { troughGeometry } from './trough';
 
@@ -51,7 +57,9 @@ export interface PieceView {
   setSupport(length: number): void;
 }
 
-const MAT_KEYS = ['body', 'trough', 'pillar', 'ring', 'cup', 'flag', 'pole'] as const;
+type AddFn = (geo: BufferGeometry, m: Material, x?: number, y?: number, z?: number) => Mesh;
+
+const MAT_KEYS = ['body', 'trough', 'pillar', 'ring', 'cup', 'flag', 'pole', 'barrel', 'glass'] as const;
 type MatKey = (typeof MAT_KEYS)[number];
 
 export class PieceMeshFactory {
@@ -95,10 +103,16 @@ export class PieceMeshFactory {
     } else {
       add(this.geo('plate', () => hexPrism(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH)), mat('body'));
       const def = pieceDef(type);
-      def.paths.forEach((path, i) => {
-        add(this.geo(`${type}-trough-${i}`, () => troughGeometry(path.points, PLATE_TOP)), mat('trough'));
-      });
+      if (type === 'lift') {
+        this.addLift(add, mat, def.paths[0]!);
+      } else {
+        def.paths.forEach((path, i) => {
+          add(this.geo(`${type}-trough-${i}`, () => troughGeometry(path.points, PLATE_TOP)), mat('trough'));
+        });
+      }
       if (type === 'start') this.addFlag(add, mat);
+      if (type === 'cannon') this.addCannon(group, mat, castShadow, def.paths[0]!);
+      if (type === 'catcher') this.addCatcher(add, mat);
     }
 
     const pillar = new Mesh(this.pillarGeo, mat('pillar'));
@@ -116,8 +130,78 @@ export class PieceMeshFactory {
     };
   }
 
+  /**
+   * Lift: troughs in at the bottom and out at the top, joined by a glass tube
+   * with a spiral inside. The vertical part of the path is the tube, not a trough.
+   */
+  private addLift(add: AddFn, mat: (k: MatKey) => Material, path: PathDef): void {
+    const pts = path.points;
+    const centred = (i: number): boolean => Math.abs(pts[i]!.x) < 1e-6 && Math.abs(pts[i]!.z) < 1e-6;
+    let i0 = 0;
+    while (!centred(i0)) i0++;
+    let i1 = pts.length - 1;
+    while (centred(i1 - 1)) i1--;
+    const top = LIFT_RISE * LEVEL_HEIGHT;
+    add(this.geo('lift-in', () => troughGeometry(pts.slice(0, i0 + 1), PLATE_TOP)), mat('trough'));
+    // The top trough is a chunky shelf so it reads as held up by the tower.
+    add(this.geo('lift-out', () => troughGeometry(pts.slice(i1), top - 0.3)), mat('trough'));
+    const tubeH = top + 0.45;
+    add(this.geo('lift-hub', () => new CylinderGeometry(0.42, 0.46, 0.14, 24).translate(0, PLATE_TOP + 0.07, 0)), mat('body'));
+    add(this.geo('lift-glass', () => new CylinderGeometry(0.4, 0.4, tubeH, 24, 1, true).translate(0, tubeH / 2 - 0.02, 0)), mat('glass'));
+    add(
+      this.geo('lift-spiral', () => {
+        const turns = 3;
+        const n = 48;
+        const c: Vector3[] = [];
+        for (let k = 0; k <= n; k++) {
+          const a = (k / n) * turns * Math.PI * 2;
+          c.push(new Vector3(Math.cos(a) * 0.3, 0.1 + (top + 0.1) * (k / n), Math.sin(a) * 0.3));
+        }
+        return new TubeGeometry(new CatmullRomCurve3(c), 160, 0.045, 6, false);
+      }),
+      mat('ring'),
+    );
+    add(this.geo('lift-cap', () => new TorusGeometry(0.4, 0.05, 8, 24).rotateX(Math.PI / 2).translate(0, tubeH - 0.02, 0)), mat('body'));
+    add(this.geo('lift-arrow', () => new ConeGeometry(0.17, 0.3, 4).translate(0, tubeH + 0.2, 0)), mat('ring'));
+  }
+
+  /** Cannon: chunky barrel tilted up to the launch angle, on a little cradle with wheels. */
+  private addCannon(group: Group, mat: (k: MatKey) => Material, shadow: boolean, path: PathDef): void {
+    const v = path.launch ?? { x: 1, y: 1, z: 0 };
+    const elevation = Math.atan2(v.y, Math.hypot(v.x, v.z));
+    const yaw = new Group();
+    yaw.rotation.y = -sideAngle(0);
+    const pitch = new Group();
+    pitch.position.set(0, CANNON_MUZZLE + MARBLE_RADIUS, 0);
+    pitch.rotation.z = elevation;
+    pitch.scale.setScalar(1.18);
+    yaw.add(pitch);
+    group.add(yaw);
+    const barrel = new Mesh(this.geo('cannon-barrel', () => barrelGeometry()), mat('barrel'));
+    barrel.castShadow = barrel.receiveShadow = shadow;
+    pitch.add(barrel);
+    const rim = new Mesh(this.geo('cannon-rim', () => new TorusGeometry(0.25, 0.05, 8, 20).rotateY(Math.PI / 2).translate(0.62, 0, 0)), mat('ring'));
+    pitch.add(rim);
+    for (const side of [-1, 1]) {
+      const wheel = new Mesh(this.geo('cannon-wheel', () => new CylinderGeometry(0.2, 0.2, 0.1, 18).rotateX(Math.PI / 2)), mat('body'));
+      wheel.position.set(0.02, 0.16, side * 0.3);
+      wheel.castShadow = shadow;
+      yaw.add(wheel);
+    }
+  }
+
+  /** Catcher: a wide funnel with an opening on side 0 for the out-trough. */
+  private addCatcher(add: AddFn, mat: (k: MatKey) => Material): void {
+    add(this.geo('catcher-troughs', () => troughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), mat('trough'));
+    add(this.geo('catcher-funnel', () => funnelGeometry()), mat('body'));
+    add(
+      this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.04, 0.045, 8, 36).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH, 0)),
+      mat('pole'),
+    );
+  }
+
   private addFlag(
-    add: (geo: BufferGeometry, m: Material, x?: number, y?: number, z?: number) => Mesh,
+    add: AddFn,
     mat: (k: MatKey) => Material,
   ): void {
     // Behind the exit (side 0), so the flag never hides the ramp.
@@ -153,6 +237,8 @@ export class PieceMeshFactory {
       cup: COLORS.cupInside,
       flag: COLORS.flag,
       pole: COLORS.pole,
+      barrel: COLORS.barrel,
+      glass: COLORS.glass,
     }[key];
     const std = new MeshStandardMaterial({
       color: variant === 'bad' ? COLORS.ghostBad : base,
@@ -160,7 +246,12 @@ export class PieceMeshFactory {
       metalness: key === 'ring' ? 0.4 : 0.0,
       side: DoubleSide,
     });
-    if (variant !== 'solid') {
+    if (key === 'glass') {
+      std.transparent = true;
+      std.opacity = variant === 'solid' ? 0.28 : 0.2;
+      std.depthWrite = false;
+      std.roughness = 0.1;
+    } else if (variant !== 'solid') {
       std.transparent = true;
       std.opacity = variant === 'bad' ? 0.55 : 0.6;
       std.depthWrite = false;
@@ -193,4 +284,33 @@ function cupGeometry(): BufferGeometry {
     new Vector2(GOAL_HOLE + 0.01, PLATE_TOP),
   ];
   return new LatheGeometry(pts, 28);
+}
+
+/** Hollow barrel along +x: closed at the back, open at the muzzle (x = 0.62). */
+function barrelGeometry(): BufferGeometry {
+  const pts = [
+    new Vector2(0, -0.34),
+    new Vector2(0.24, -0.34),
+    new Vector2(0.32, -0.2),
+    new Vector2(0.28, 0.1),
+    new Vector2(0.25, 0.62),
+    new Vector2(0.19, 0.62),
+    new Vector2(0.19, 0.0),
+    new Vector2(0, 0.0),
+  ];
+  return new LatheGeometry(pts, 24).rotateZ(-Math.PI / 2);
+}
+
+/** Funnel shell as a lathe, leaving a wedge open towards side 0 (lathe angle 120°). */
+function funnelGeometry(): BufferGeometry {
+  const pts = [
+    new Vector2(0.14, 0.08),
+    new Vector2(CATCHER_RADIUS, CATCHER_MOUTH),
+    new Vector2(CATCHER_RADIUS + 0.06, CATCHER_MOUTH),
+    new Vector2(CATCHER_RADIUS + 0.06, CATCHER_MOUTH - 0.06),
+    new Vector2(0.3, PLATE_TOP),
+  ];
+  const half = (30 * Math.PI) / 180;
+  const centre = (2 * Math.PI) / 3;
+  return new LatheGeometry(pts, 36, centre + half, Math.PI * 2 - 2 * half);
 }
