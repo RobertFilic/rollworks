@@ -49,6 +49,8 @@ export interface LevelInfo {
 export interface WinInfo {
   stars: number;
   hasNext: boolean;
+  /** Client-pixel point (the goal) the earned stars fly out from; omit for no flight. */
+  flyFrom?: { x: number; y: number };
 }
 
 export type UiPhase = 'building' | 'running' | 'finished';
@@ -216,9 +218,37 @@ export class GameUI {
     this.winInfo = info;
     this.win.hidden = false;
     this.renderWin();
+    if (info.flyFrom) this.flyStars(info.flyFrom, info.stars);
+  }
+
+  /** Earned stars fly from a point on screen (the goal) to their places on the win card. */
+  private flyStars(from: { x: number; y: number }, count: number): void {
+    const targets = this.win.querySelectorAll('.ui-win-star.earned');
+    const half = 20;
+    targets.forEach((target, i) => {
+      if (i >= count || typeof target.animate !== 'function') return;
+      const r = target.getBoundingClientRect();
+      const tx = r.left + r.width / 2;
+      const ty = r.top + r.height / 2;
+      const star = el('div', 'ui-flystar', starSvg(true));
+      document.body.append(star);
+      const at = (x: number, y: number, s: number, rot: number): string => `translate(${x - half}px, ${y - half}px) scale(${s}) rotate(${rot}deg)`;
+      const mx = (from.x + tx) / 2 + (i - 1) * 40;
+      const my = Math.min(from.y, ty) - 70;
+      const anim = star.animate(
+        [
+          { transform: at(from.x, from.y, 0.3, -30), opacity: 0 },
+          { transform: at(mx, my, 1.2, 160), opacity: 1, offset: 0.45 },
+          { transform: at(tx, ty, r.width / 40 * 0.9, 360), opacity: 0.9 },
+        ],
+        { duration: 640, delay: i * 140, easing: 'cubic-bezier(.35,.1,.4,1)', fill: 'both' },
+      );
+      anim.onfinish = () => star.remove();
+    });
   }
 
   hideWin(): void {
+    for (const f of document.querySelectorAll('.ui-flystar')) f.remove();
     this.winInfo = null;
     this.win.hidden = true;
   }
@@ -228,6 +258,7 @@ export class GameUI {
     if (!info) return;
     this.winLang = getLang();
     const stars = [1, 2, 3].map((i) => `<span class="ui-win-star${i <= info.stars ? ' earned' : ''}" style="--i:${i - 1}">${starSvg(i <= info.stars)}</span>`).join('');
+    this.win.classList.toggle('fly', !!info.flyFrom);
     this.win.innerHTML = `<div class="ui-win-card" role="dialog" aria-live="polite"><div class="ui-win-stars" role="img" aria-label="${info.stars} ${t('starsWord')}">${stars}</div><div class="ui-win-text"></div><div class="ui-win-buttons"></div></div>`;
     this.win.querySelector('.ui-win-text')!.textContent = t('win');
     const box = this.win.querySelector('.ui-win-buttons')!;

@@ -28,14 +28,20 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LEVEL_HEIGHT } from '../core/constants';
-import { corner, hexKey, hexToWorld, rotToYaw } from '../core/hex';
+import { corner, hexDistance, hexKey, hexToWorld, rotToYaw } from '../core/hex';
 import type { Hex, Placement, TerrainTile, Vec3 } from '../core/types';
 import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
+import { DROP_MS, dropPose, POP_MS, popScale, ripplePose, RIPPLE_DELAY_MS, RIPPLE_MS, springTurn, type Pose } from '../build/buildFx';
+import { reducedMotion } from '../build/motion';
+import { AimView } from './aimView';
+import { MachineRig, type MachinePulse } from './machines';
+import { Particles } from './particles';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { type BoardView, NextBoardMesh } from './boardNext';
 import { Island } from './island';
+import { buildScenery } from './scenery';
 import { MOODS, type Mood } from './mood';
 import { PostChain } from './post';
 import { Sky } from './sky';
@@ -46,6 +52,8 @@ import { PieceMeshFactory, PLATE_BOTTOM, PLATE_TOP, type PieceView, type PieceVa
 
 /** Duration of the in-place turn animation of a piece. */
 export const TURN_MS = 150;
+/** 'next' look: a springy turn that overshoots a little. */
+export const TURN_NEXT_MS = 260;
 const TAU = Math.PI * 2;
 
 interface Entry {
@@ -59,6 +67,21 @@ interface Entry {
   turnT: number;
   goalHex?: Hex;
   view: PieceView;
+  hex: Hex;
+  /** Resting world y of the group (build animations move it and put it back). */
+  baseY: number;
+  /** Length of the current turn animation. */
+  turnDur: number;
+  /** Build effect: 0 none, 1 drop-in, 2 neighbour ripple. */
+  fxKind: 0 | 1 | 2;
+  fxT: number;
+  fxPuffed: boolean;
+  rig: MachineRig | null;
+}
+
+interface Dying {
+  group: Object3D;
+  t: number;
 }
 
 /** Support length under a piece: from its plate down to the ground or the piece below. */
@@ -83,6 +106,7 @@ export class GameScene {
   private boardMesh: BoardView;
   private readonly hemi: HemisphereLight;
   private island: Island | null = null;
+  private scenery: ReturnType<typeof buildScenery> | null = null;
   private sky: Sky | null = null;
   private post: PostChain | null = null;
   private mood: Mood = 'meadow';
@@ -90,6 +114,21 @@ export class GameScene {
   private terrain: readonly TerrainTile[] = [];
   private readonly pieces = new Group();
   private readonly entries = new Map<string, Entry>();
+  /** Same entries as an array (rebuilt when the pieces change) for allocation-free frame loops. */
+  private list: Entry[] = [];
+  private readonly dying: Dying[] = [];
+  /** True until the first sync after a board / style change: those pieces appear without animation. */
+  private quiet = true;
+  private readonly pose: Pose = { dy: 0, sx: 1, sy: 1 };
+  readonly particles = new Particles();
+  private readonly aim = new AimView();
+  private readonly sizeTmp = new Vector2();
+  private readonly screen = { x: 0, y: 0 };
+  private readonly swayObjs: Object3D[] = [];
+  private swayScan = 0;
+  private readonly collectSway = (o: Object3D): void => {
+    if (o.userData.sway) this.swayObjs.push(o);
+  };
   private readonly ghosts = new Map<string, PieceView>();
   private activeGhost: PieceView | null = null;
   private readonly activeRing: Mesh;
@@ -140,7 +179,7 @@ export class GameScene {
 
     this.boardMesh = new BoardMesh(boardRadius);
     this.marble = new MarbleView(this.env);
-    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group);
+    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
     const outer = new Shape();
@@ -174,6 +213,7 @@ export class GameScene {
     this.scene.add(this.activeRing);
 
     this.iso = new IsoCamera(boardRadius * Math.sqrt(3));
+    this.marble.attach(this.particles, this.iso.camera);
     this.resize();
   }
 
@@ -190,7 +230,10 @@ export class GameScene {
     if (q === this.quality) return;
     this.quality = q;
     // Ground materials (water, hills) and piece materials depend on the tier in the next look.
-    if (this.next) this.rebuildBoard();
+    if (this.next) {
+      this.rebuildBoard();
+      this.rebuildIsland(); // scenery density follows the tier
+    }
     this.applyQuality();
   }
 
@@ -243,6 +286,9 @@ export class GameScene {
     this.iso.setTight(next ? this.boardRadius : null);
     this.rebuildBoard();
     this.invalidateMaterials();
+    this.particles.clear();
+    if (next) this.aim.setPlacements(this.lastAll);
+    else this.aim.clear();
   }
 
   /** Pieces and the marble are drawn differently per look and tier; rebuild their views when that changes. */
@@ -251,9 +297,11 @@ export class GameScene {
     if (!this.factory.setStyle(this.look, this.quality, this.env)) return;
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
     this.entries.clear();
+    this.flushDying();
     for (const g of this.ghosts.values()) this.scene.remove(g.group);
     this.ghosts.clear();
     this.activeGhost = null;
+    this.quiet = true;
     this.syncPieces(this.lastAll);
   }
 
@@ -278,9 +326,23 @@ export class GameScene {
     if (!this.next) return;
     this.island = new Island(this.boardRadius, MOODS[this.mood]);
     this.scene.add(this.island.group);
+    // Scenery on the island rim. Seeded by the board itself, so a level always gets the same props.
+    this.scenery = buildScenery({
+      radius: this.boardRadius,
+      terrain: this.terrain,
+      mood: this.mood,
+      quality: this.quality,
+      seed: `${this.boardRadius}|${JSON.stringify(this.terrain)}`,
+    });
+    this.scene.add(this.scenery.group);
   }
 
   private disposeIsland(): void {
+    if (this.scenery) {
+      this.scene.remove(this.scenery.group);
+      this.scenery.dispose();
+      this.scenery = null;
+    }
     if (!this.island) return;
     this.scene.remove(this.island.group);
     this.island.dispose();
@@ -299,6 +361,7 @@ export class GameScene {
   private applyQuality(): void {
     const s = qualitySettings(this.look, this.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.maxPixelRatio));
+    this.particles.setQuality(this.quality);
     this.sun.castShadow = s.shadowSize > 0;
     if (s.shadowSize > 0 && s.shadowSize !== this.shadowSize) {
       this.shadowSize = s.shadowSize;
@@ -337,6 +400,9 @@ export class GameScene {
     for (const t of terrain) if (t.kind === 'rock') this.rockHeights.set(hexKey(t), Math.max(1, t.height ?? 1));
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
     this.entries.clear();
+    this.list = [];
+    this.flushDying();
+    this.quiet = true;
     this.rebuildBoard();
     this.activeId = null;
     this.activeRing.visible = false;
@@ -345,6 +411,8 @@ export class GameScene {
     this.marble.hideMarble();
     this.marble.hideTrail();
     this.marble.clearConfetti();
+    this.particles.clear();
+    this.aim.clear();
     this.fitShadow(boardRadius);
     this.iso.setBoardRadius(boardRadius * Math.sqrt(3));
     if (this.next) this.iso.setTight(boardRadius);
@@ -376,6 +444,9 @@ export class GameScene {
   /** Make the 3D pieces match `all`. Reuses unchanged views; removed ones are detached. */
   syncPieces(all: readonly Placement[]): void {
     this.lastAll = all;
+    const animate = this.next && !this.quiet;
+    const calm = reducedMotion();
+    const fresh: Entry[] = [];
     const seen = new Set<string>();
     for (const p of all) {
       seen.add(p.id);
@@ -393,6 +464,7 @@ export class GameScene {
           existing.fromYaw = existing.yaw;
           existing.toYaw = existing.yaw + d;
           existing.turnT = 0;
+          existing.turnDur = this.next && !calm ? TURN_NEXT_MS : TURN_MS;
         }
         continue;
       }
@@ -402,17 +474,48 @@ export class GameScene {
       view.setSupport(support);
       this.pieces.add(view.group);
       const yaw = rotToYaw(p.rot);
-      const base = { key, rot: p.rot, yaw, fromYaw: yaw, toYaw: yaw, turnT: TURN_MS, view };
-      this.entries.set(p.id, p.type === 'goal' ? { ...base, goalHex: { q: p.q, r: p.r } } : base);
+      const rig = this.next && view.parts ? new MachineRig(p.type, view.parts, this.entries.size * 1.7) : null;
+      const base: Entry = {
+        key, rot: p.rot, yaw, fromYaw: yaw, toYaw: yaw, turnT: TURN_MS, turnDur: TURN_MS, view,
+        hex: { q: p.q, r: p.r }, baseY: view.group.position.y, fxKind: 0, fxT: 0, fxPuffed: false, rig,
+      };
+      if (p.type === 'goal') base.goalHex = { q: p.q, r: p.r };
+      this.entries.set(p.id, base);
       if (p.type === 'goal') this.boardMesh.setTileHidden(p, true);
+      if (animate && !existing && p.type !== 'goal' && p.type !== 'start') fresh.push(base);
     }
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {
-        this.pieces.remove(e.view.group);
         this.entries.delete(id);
         if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, false);
+        if (animate && !calm) {
+          this.dying.push({ group: e.view.group, t: 0 });
+          this.particles.dust(e.view.group.position.x, e.baseY + 0.02, e.view.group.position.z, 0.8);
+        } else {
+          this.pieces.remove(e.view.group);
+        }
       }
     }
+    this.quiet = false;
+    this.list = [...this.entries.values()];
+    if (this.next) this.aim.setPlacements(all);
+    // New pieces drop in; their neighbours ripple; reduced motion just puffs.
+    for (const f of fresh) {
+      if (calm) continue;
+      f.fxKind = 1;
+      f.fxT = 0;
+      for (const o of this.list) {
+        if (o === f || o.fxKind === 1 || hexDistance(o.hex, f.hex) !== 1) continue;
+        o.fxKind = 2;
+        o.fxT = 0;
+      }
+    }
+  }
+
+  /** Detach pop-out views that are still shrinking (used when the board or style is replaced). */
+  private flushDying(): void {
+    for (const d of this.dying) this.pieces.remove(d.group);
+    this.dying.length = 0;
   }
 
   private groundOf(h: Hex): number {
@@ -445,24 +548,142 @@ export class GameScene {
 
   /** True while any piece is mid-turn (the floating button waits for it). */
   get turning(): boolean {
-    for (const e of this.entries.values()) if (e.turnT < TURN_MS) return true;
+    for (const e of this.list) if (e.turnT < e.turnDur) return true;
     return false;
   }
 
-  /** Advance piece turn animations. Cheap: only touches entries that are turning. */
+  /** Advance piece animations (turns, drop-ins, machines, particles). Cheap when nothing moves. */
   update(dtMs: number): void {
-    this.timeS += dtMs / 1000;
-    if (this.next) this.sky?.update(dtMs / 1000);
+    const dtS = dtMs / 1000;
+    this.timeS += dtS;
+    if (this.next) {
+      this.sky?.update(dtS);
+      this.scenery?.update(this.timeS);
+    }
     this.boardMesh.update(this.timeS);
-    for (const e of this.entries.values()) {
-      if (e.turnT >= TURN_MS) continue;
-      e.turnT = Math.min(e.turnT + dtMs, TURN_MS);
-      const k = e.turnT / TURN_MS;
-      const eased = k * k * (3 - 2 * k);
-      e.yaw = e.fromYaw + (e.toYaw - e.fromYaw) * eased;
-      e.view.group.rotation.y = e.yaw;
+    const next = this.next;
+    const calm = reducedMotion();
+    const list = this.list;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]!;
+      if (e.turnT < e.turnDur) {
+        e.turnT = Math.min(e.turnT + dtMs, e.turnDur);
+        const k = e.turnT / e.turnDur;
+        const eased = next && !calm ? springTurn(k) : k * k * (3 - 2 * k);
+        e.yaw = e.fromYaw + (e.toYaw - e.fromYaw) * eased;
+        e.view.group.rotation.y = e.yaw;
+      }
+      if (e.fxKind !== 0) this.stepBuildFx(e, dtMs);
+      if (e.rig) e.rig.update(dtS, this.timeS, calm);
+    }
+    if (this.dying.length > 0) {
+      for (let i = this.dying.length - 1; i >= 0; i--) {
+        const d = this.dying[i]!;
+        d.t += dtMs;
+        if (d.t >= POP_MS) {
+          this.pieces.remove(d.group);
+          this.dying.splice(i, 1);
+        } else d.group.scale.setScalar(popScale(d.t));
+      }
+    }
+    if (next) {
+      this.aim.update(dtS);
+      this.updateSway(calm);
+      // The ghost breathes a little so it reads as "not placed yet".
+      if (this.activeGhost && !calm) this.activeGhost.group.scale.setScalar(1 + 0.02 * Math.sin(this.timeS * 6));
+      this.renderer.getDrawingBufferSize(this.sizeTmp);
+      const cam = this.iso.camera;
+      this.particles.update(dtS, this.sizeTmp.y / ((cam.top - cam.bottom) / cam.zoom));
     }
     if (this.activeRing.visible) this.activeRingMat.opacity = 0.7 + 0.15 * Math.sin(performance.now() / 300);
+  }
+
+  private stepBuildFx(e: Entry, dtMs: number): void {
+    e.fxT += dtMs;
+    const g = e.view.group;
+    if (e.fxKind === 1) {
+      dropPose(e.fxT, this.pose);
+      if (!e.fxPuffed && e.fxT >= 150) {
+        e.fxPuffed = true;
+        this.particles.dust(g.position.x, e.baseY + 0.02, g.position.z, 1);
+      }
+      if (e.fxT >= DROP_MS) this.endBuildFx(e);
+    } else {
+      ripplePose(e.fxT, this.pose);
+      if (e.fxT >= RIPPLE_DELAY_MS + RIPPLE_MS) this.endBuildFx(e);
+    }
+    if (e.fxKind === 0) return;
+    g.position.y = e.baseY + this.pose.dy;
+    g.scale.set(this.pose.sx, this.pose.sy, this.pose.sx);
+  }
+
+  private endBuildFx(e: Entry): void {
+    e.fxKind = 0;
+    e.fxPuffed = false;
+    e.view.group.position.y = e.baseY;
+    e.view.group.scale.set(1, 1, 1);
+  }
+
+  /** Sway anything the scenery flagged with `userData.sway` (a number = amplitude in radians). */
+  private updateSway(calm: boolean): void {
+    this.swayScan -= 1;
+    if (this.swayScan <= 0) {
+      // Scenery may be added at any time: look again about once a second.
+      this.swayScan = 60;
+      this.swayObjs.length = 0;
+      this.scene.traverse(this.collectSway);
+    }
+    if (calm) return;
+    const t = this.timeS;
+    for (let i = 0; i < this.swayObjs.length; i++) {
+      const o = this.swayObjs[i]!;
+      const ud = o.userData;
+      if (ud.swayBase === undefined) {
+        ud.swayBase = o.rotation.z;
+        ud.swayPhase = (o.position.x * 1.7 + o.position.z * 2.3) % 6.283;
+      }
+      const amp = typeof ud.sway === 'number' ? ud.sway : 0.06;
+      o.rotation.z = (ud.swayBase as number) + amp * Math.sin(t * 1.6 + (ud.swayPhase as number));
+    }
+  }
+
+  /** A machine piece reacts to an event (cannon recoil, trampoline rebound, catcher pulse). */
+  pulseMachine(pieceId: string | null, kind: MachinePulse): void {
+    if (pieceId !== null) this.entries.get(pieceId)?.rig?.pulse(kind);
+  }
+
+  /** The lift with this id is carrying the marble (spirals spin fast) or not (idle). */
+  setLiftBusy(pieceId: string | null, busy: boolean): void {
+    if (pieceId !== null) this.entries.get(pieceId)?.rig?.setBusy(busy);
+  }
+
+  /** Calm every machine (lifts stop spinning fast). Call when a run ends or is cancelled. */
+  resetMachines(): void {
+    for (const e of this.list) e.rig?.setBusy(false);
+  }
+
+  /** The placement with this id as last synced (cannon direction for smoke, etc.). */
+  placementOf(id: string | null): Placement | undefined {
+    return id === null ? undefined : this.lastAll.find((p) => p.id === id);
+  }
+
+  /** Aim previews are for building: hide them while the marble runs. */
+  setAimVisible(on: boolean): void {
+    this.aim.setVisible(on);
+  }
+
+  /** Is the 'next' look active? */
+  get isNext(): boolean {
+    return this.next;
+  }
+
+  /** Client-pixel position of a world point (valid until the next call). */
+  worldToScreen(x: number, y: number, z: number): { x: number; y: number } {
+    this.projected.set(x, y, z).project(this.iso.camera);
+    const r = this.canvas.getBoundingClientRect();
+    this.screen.x = r.left + ((this.projected.x + 1) / 2) * r.width;
+    this.screen.y = r.top + ((1 - this.projected.y) / 2) * r.height;
+    return this.screen;
   }
 
   /** Client-pixel position of a point above the active piece, or null when none. */
@@ -518,6 +739,8 @@ export class GameScene {
     this.activeRingGeo.dispose();
     this.activeRingMat.dispose();
     this.marble.dispose();
+    this.particles.dispose();
+    this.aim.dispose();
     this.post?.dispose();
     this.disposeIsland();
     this.sky?.dispose();

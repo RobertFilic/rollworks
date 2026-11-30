@@ -10,9 +10,15 @@ import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRA
 import { ELEVATION, fitTight, fitView, MAX_TIGHT_ELEVATION } from '../src/camera/isoCamera';
 import { MOODS, moodForWorld } from '../src/render/mood';
 import { boardOutline, buildIslandGeometry } from '../src/render/island';
-import { hexToWorld } from '../src/core/hex';
+import { hexToWorld, neighbor } from '../src/core/hex';
+import { aimFor } from '../src/build/aimPreview';
+import { DROP_MS, dropPose, POP_MS, popScale, springTurn } from '../src/build/buildFx';
+import { EventFx, fxFor } from '../src/build/eventFx';
+import { FOLLOW_ZOOM, RunCamera, Shake, SlowMo } from '../src/camera/runCamera';
+import { simulate } from '../src/track/sim';
+import { CATCHER_MOUTH } from '../src/track/pieces';
 import { SIM_DT } from '../src/core/constants';
-import type { MarbleState, Placement, TrayPieceType } from '../src/core/types';
+import type { MarbleState, Placement, SimEvent, TrayPieceType } from '../src/core/types';
 import { Board } from '../src/track/board';
 
 const fresh = () => new BuildState(SANDBOX);
@@ -742,5 +748,219 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     expect((lo.material as import('three').MeshPhysicalMaterial).isMeshPhysicalMaterial).toBeFalsy();
     expect(lo.core).toBeNull();
     lo.dispose();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Scope 3: motion and juice
+// ---------------------------------------------------------------------------
+
+describe('aim preview', () => {
+  const rots = [0, 1, 2, 3, 4, 5] as const;
+  const ahead = (h: { q: number; r: number }, side: number, n: number) => {
+    let cur = h;
+    for (let i = 0; i < n; i++) cur = neighbor(cur, side as 0 | 1 | 2 | 3 | 4 | 5);
+    return cur;
+  };
+
+  for (const rot of rots) {
+    it(`cannon at rotation ${rot} lands 3 hexes ahead at the catcher mouth height`, () => {
+      const cannon: Placement = { id: 'c', type: 'cannon', q: 1, r: -1, level: 1, rot };
+      const aim = aimFor(cannon, [cannon])!;
+      expect(aim.landHex).toEqual(ahead({ q: 1, r: -1 }, rot, 3));
+      expect(aim.landLevel).toBe(1);
+      const base = hexToWorld(aim.landHex, 1);
+      expect(aim.landing.x).toBeCloseTo(base.x, 3);
+      expect(aim.landing.z).toBeCloseTo(base.z, 3);
+      expect(aim.landing.y).toBeCloseTo(base.y + CATCHER_MOUTH, 3);
+      expect(aim.hit).toBe(false);
+    });
+
+    it(`trampoline at rotation ${rot} lands 2 hexes ahead, 1 level up`, () => {
+      const t: Placement = { id: 't', type: 'trampoline', q: 0, r: 0, level: 0, rot };
+      const aim = aimFor(t, [t])!;
+      expect(aim.landHex).toEqual(ahead({ q: 0, r: 0 }, rot, 2));
+      expect(aim.landLevel).toBe(1);
+      const base = hexToWorld(aim.landHex, 1);
+      expect(aim.landing.y).toBeCloseTo(base.y + CATCHER_MOUTH, 3);
+    });
+  }
+
+  it('the ring is green only when a catcher at the right level (or the goal) is there', () => {
+    const cannon: Placement = { id: 'c', type: 'cannon', q: 0, r: 0, level: 0, rot: 0 };
+    const spot = ahead({ q: 0, r: 0 }, 0, 3);
+    const catcher = (level: number): Placement => ({ id: 'k', type: 'catcher', q: spot.q, r: spot.r, level, rot: 0 });
+    expect(aimFor(cannon, [cannon, catcher(0)])!.hit).toBe(true);
+    expect(aimFor(cannon, [cannon, catcher(1)])!.hit).toBe(false);
+    expect(aimFor(cannon, [cannon, { id: 'g', type: 'goal', q: spot.q, r: spot.r, level: 0, rot: 0 }])!.hit).toBe(true);
+    expect(aimFor(cannon, [cannon, { id: 's', type: 'straight', q: spot.q, r: spot.r, level: 0, rot: 0 }])!.hit).toBe(false);
+    expect(aimFor({ id: 's', type: 'straight', q: 0, r: 0, level: 0, rot: 0 }, [])).toBeNull();
+  });
+
+  it('dots lie on the real simulated flight (w2-02 solution)', () => {
+    const lv = LEVELS.find((l) => l.id === 'w2-02')!;
+    const pieces = [...lv.fixed, ...lv.solution];
+    const result = simulate({ pieces, terrain: lv.terrain }, { radius: lv.radius });
+    expect(result.outcome).toBe('goal');
+    const launch = result.events.find((e) => e.kind === 'launch')!;
+    const cannon = pieces.find((p) => p.id === launch.pieceId)!;
+    const aim = aimFor(cannon, pieces)!;
+    expect(aim.hit).toBe(true);
+    const air = result.trail.slice(launch.tick);
+    for (const d of aim.points) {
+      let best = Infinity;
+      for (const p of air) best = Math.min(best, Math.hypot(p.x - d.x, p.y - d.y, p.z - d.z));
+      expect(best).toBeLessThan(0.07);
+    }
+    const catchEv = result.events.find((e) => e.kind === 'catch')!;
+    expect(Math.hypot(catchEv.pos.x - aim.landing.x, catchEv.pos.z - aim.landing.z)).toBeLessThan(0.12);
+  });
+});
+
+describe('EventFx', () => {
+  const ev = (kind: SimEvent['kind'], pieceId: string | null = null, pieceType: SimEvent['pieceType'] = null): SimEvent => ({
+    tick: 0,
+    kind,
+    pieceId,
+    pieceType,
+    pos: { x: 0, y: 0, z: 0 },
+    speed: 1,
+  });
+
+  it('maps every event kind to effects', () => {
+    expect(fxFor(ev('launch'))).toEqual(expect.arrayContaining(['cannon-recoil', 'smoke', 'shake', 'slowmo', 'eyes-wide']));
+    expect(fxFor(ev('bounce'))).toEqual(expect.arrayContaining(['tramp-rebound', 'slowmo', 'eyes-wide']));
+    expect(fxFor(ev('catch'))).toContain('catcher-swirl');
+    expect(fxFor(ev('land'))).toContain('dust');
+    expect(fxFor(ev('goal'))).toEqual(expect.arrayContaining(['confetti', 'orbit', 'eyes-happy']));
+    expect(fxFor(ev('splash'))).toEqual(expect.arrayContaining(['splash', 'eyes-grumpy']));
+    expect(fxFor(ev('hit-wall'))).toEqual(expect.arrayContaining(['bonk', 'eyes-grumpy']));
+    expect(fxFor(ev('fell'))).toContain('eyes-grumpy');
+    expect(fxFor(ev('enter-piece', 'a', 'straight'))).toEqual(['eyes-normal']);
+    expect(fxFor(ev('enter-piece', 'a', 'lift'))).toEqual(expect.arrayContaining(['lift-spin', 'eyes-dizzy']));
+  });
+
+  it('keeps the lift spinning until the marble is on another piece', () => {
+    const seen: string[] = [];
+    const fx = new EventFx((name, e) => seen.push(`${name}@${e.pieceId}`));
+    fx.dispatch(ev('enter-piece', 'lift1', 'lift'));
+    expect(seen).toContain('lift-spin@lift1');
+    seen.length = 0;
+    fx.dispatch(ev('enter-piece', 'lift1', 'lift'));
+    expect(seen.some((s) => s.startsWith('lift-idle'))).toBe(false);
+    seen.length = 0;
+    fx.dispatch(ev('enter-piece', 's2', 'straight'));
+    expect(seen[0]).toBe('lift-idle@lift1');
+    seen.length = 0;
+    fx.dispatch(ev('enter-piece', 's3', 'straight'));
+    expect(seen.some((s) => s.startsWith('lift-idle'))).toBe(false);
+  });
+
+  it('pumps every new event from a playback exactly once', () => {
+    const events = [ev('enter-piece', 'a', 'start'), ev('launch', 'c', 'cannon')];
+    const sim = new FakeSim(100);
+    (sim as { eventsSoFar?: readonly SimEvent[] }).eventsSoFar = events;
+    const pb = new Playback({ pieces: [] }, 4, () => sim);
+    const names: string[] = [];
+    const fx = new EventFx((n) => names.push(n));
+    expect(fx.pump(pb)).toBe(2);
+    expect(names).toContain('cannon-recoil');
+    expect(fx.pump(pb)).toBe(0);
+    events.push(ev('land', 'k', 'catcher'));
+    expect(fx.pump(pb)).toBe(1);
+  });
+
+  it('events never change the simulation: a run is identical with or without a listener', () => {
+    const lv = LEVELS.find((l) => l.id === 'w2-02')!;
+    const layout = { pieces: [...lv.fixed, ...lv.solution], terrain: lv.terrain };
+    const a = simulate(layout, { radius: lv.radius });
+    const pb = new Playback(layout, lv.radius);
+    const fx = new EventFx(() => {});
+    let guard = 0;
+    while (pb.running && guard++ < 5000) {
+      pb.advance(1 / 60);
+      fx.pump(pb);
+    }
+    expect(pb.outcome).toBe(a.outcome);
+  });
+});
+
+describe('build and camera curves', () => {
+  it('drop-in falls from 0.6, squashes, and ends at rest', () => {
+    const p = { dy: 0, sx: 1, sy: 1 };
+    expect(dropPose(0, p).dy).toBeCloseTo(0.6, 5);
+    expect(dropPose(DROP_MS / 2, p).dy).toBeGreaterThan(0);
+    const impact = dropPose(150, { ...p });
+    expect(impact.dy).toBeCloseTo(0, 5);
+    expect(impact.sy).toBeLessThan(0.85);
+    expect(impact.sx).toBeGreaterThan(1);
+    const end = dropPose(DROP_MS, p);
+    expect([end.dy, end.sx, end.sy]).toEqual([0, 1, 1]);
+  });
+
+  it('turn spring overshoots then lands exactly', () => {
+    let max = 0;
+    for (let k = 0; k <= 1; k += 0.01) max = Math.max(max, springTurn(k));
+    expect(max).toBeGreaterThan(1.03);
+    expect(max).toBeLessThan(1.2);
+    expect(springTurn(0)).toBe(0);
+    expect(springTurn(1)).toBe(1);
+  });
+
+  it('pop-out shrinks to nothing', () => {
+    expect(popScale(0)).toBe(1);
+    expect(popScale(POP_MS)).toBe(0);
+  });
+
+  it('slow motion runs at 0.4x for about 0.6 s of sim time, then recovers', () => {
+    const s = new SlowMo();
+    s.trigger();
+    let sim = 0;
+    let real = 0;
+    while (s.rate !== 1 || sim === 0) {
+      sim += s.step(1 / 60);
+      real += 1 / 60;
+      if (real > 5) break;
+    }
+    expect(sim).toBeGreaterThan(0.5);
+    expect(sim).toBeLessThan(0.95);
+    expect(real).toBeGreaterThan(sim * 1.5);
+    const off = new SlowMo();
+    off.enabled = false;
+    off.trigger();
+    expect(off.step(0.1)).toBeCloseTo(0.1, 6);
+  });
+
+  it('follow cam stays near the board, orbit is at most 60 degrees, and release settles exactly', () => {
+    const cam = new RunCamera();
+    cam.follow();
+    for (let i = 0; i < 300; i++) cam.update(1 / 60, { x: 4, y: 1, z: -3 });
+    expect(cam.zoom).toBeCloseTo(FOLLOW_ZOOM, 2);
+    expect(Math.hypot(cam.fx, cam.fz)).toBeLessThan(5);
+    cam.startOrbit({ x: 1, y: 0, z: 1 });
+    for (let i = 0; i < 200; i++) cam.update(1 / 60, null);
+    expect(cam.orbit).toBeGreaterThan(0.5);
+    expect(cam.orbit).toBeLessThanOrEqual((60 * Math.PI) / 180);
+    cam.release();
+    for (let i = 0; i < 400; i++) cam.update(1 / 60, null);
+    expect([cam.fx, cam.fy, cam.fz, cam.zoom, cam.orbit]).toEqual([0, 0, 0, 1, 0]);
+    expect(cam.active).toBe(false);
+  });
+
+  it('reduced motion keeps the camera still', () => {
+    const cam = new RunCamera();
+    cam.enabled = false;
+    cam.follow();
+    cam.startOrbit({ x: 1, y: 0, z: 1 });
+    cam.update(0.5, { x: 3, y: 0, z: 3 });
+    expect(cam.active).toBe(false);
+  });
+
+  it('shake decays to nothing', () => {
+    const sh = new Shake();
+    sh.kick(0.05);
+    for (let i = 0; i < 120; i++) sh.update(1 / 60);
+    expect(sh.active).toBe(false);
+    expect([sh.x, sh.y]).toEqual([0, 0]);
   });
 });

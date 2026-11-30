@@ -174,7 +174,7 @@ export class Particles {
     for (let k = 0; k < n; k++) {
       const sp = 0.6 + this.rnd() * 1.1;
       const side = (this.rnd() - 0.5) * 0.9;
-      this.spawn(x, y, z, dx * sp - dz * side, 0.45 + this.rnd() * 0.5, dz * sp + dx * side, 0.8 + this.rnd() * 0.35, 0.18, 0.62, k % 3 === 0 ? 0xffffff : 0xcfd2dc, 0.85, -0.2, 2.2, SHAPE_PUFF);
+      this.spawn(x, y, z, dx * sp - dz * side, 0.45 + this.rnd() * 0.5, dz * sp + dx * side, 0.8 + this.rnd() * 0.35, 0.26, 0.95, k % 3 === 0 ? 0xffffff : 0xdfe2ea, 0.95, -0.2, 2.0, SHAPE_PUFF);
     }
     for (let k = 0; k < this.count(4); k++) {
       this.spawn(x, y, z, dx * (1.6 + this.rnd()) + (this.rnd() - 0.5) * 0.5, 0.5 + this.rnd() * 0.5, dz * (1.6 + this.rnd()) + (this.rnd() - 0.5) * 0.5, 0.35, 0.09, 0.02, 0xffd36a, 1, 0, 1.5, SHAPE_SPARK);

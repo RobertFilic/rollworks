@@ -32,7 +32,7 @@ import { sideAngle } from '../core/hex';
 import type { PathDef, PieceType } from '../core/types';
 import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, TRAMPOLINE_PAD, TRAMPOLINE_RADIUS, pieceDef } from '../track/pieces';
 import { COLORS, PIECE_COLORS } from './palette';
-import { PLATE_BOTTOM, PLATE_DEPTH, PLATE_RADIUS, PLATE_TOP, type PieceVariant, type PieceView } from './pieceCommon';
+import { PLATE_BOTTOM, PLATE_DEPTH, PLATE_RADIUS, PLATE_TOP, type PieceParts, type PieceVariant, type PieceView } from './pieceCommon';
 import { bevelPlate, lathe, pillarCollar, pillarFoot, pillarShaft, tintLathe } from './shapesNext';
 import type { Quality } from './settings';
 import { roundTroughGeometry } from './troughNext';
@@ -60,8 +60,12 @@ export class NextPieces {
     this.rich = quality !== 'low';
   }
 
+  /** Parts of the piece being built (create() hands them to the view). */
+  private parts: PieceParts = {};
+
   create(type: PieceType, variant: PieceVariant = 'solid'): PieceView {
     const group = new Group();
+    const parts: PieceParts = (this.parts = {});
     const solid = variant === 'solid';
     const add: AddFn = (geo, m, x = 0, y = 0, z = 0) => {
       const mesh = new Mesh(geo, m);
@@ -112,6 +116,7 @@ export class NextPieces {
 
     return {
       group,
+      parts,
       setSupport(length: number) {
         pillar.visible = length > 0.02;
         shaft.scale.y = Math.max(length, 0.001);
@@ -159,8 +164,10 @@ export class NextPieces {
       }
       return new TubeGeometry(new CatmullRomCurve3(c), this.rich ? 96 : 64, 0.05, 6, false);
     });
-    add(spiral, mat('glow', 0xff8a1f));
-    add(spiral, mat('glow', 0xffe14a)).rotation.y = Math.PI;
+    const s1 = add(spiral, mat('glow', 0xff8a1f));
+    const s2 = add(spiral, mat('glow', 0xffe14a));
+    s2.rotation.y = Math.PI;
+    this.parts.spirals = [s1, s2];
     add(
       this.geo('lift-cap', () =>
         lathe(
@@ -196,6 +203,7 @@ export class NextPieces {
     pitch.rotation.z = elevation;
     pitch.scale.setScalar(1.45);
     yaw.add(pitch);
+    this.parts.barrel = pitch;
     group.add(yaw);
     const put = (parent: Group, geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0): Mesh => {
       const mesh = new Mesh(geo, m);
@@ -258,7 +266,7 @@ export class NextPieces {
     const top = TRAMPOLINE_PAD;
     const frameY = top - 0.05;
     add(this.geo('tramp-frame', () => new TorusGeometry(R + 0.04, 0.085, 12, this.seg(48)).rotateX(Math.PI / 2).translate(0, frameY, 0)), mat('toy', body));
-    add(
+    const padMesh = add(
       this.geo('tramp-pad', () =>
         lathe(
           [
@@ -304,15 +312,16 @@ export class NextPieces {
       return s;
     };
     const lay = (s: Shape, y: number): BufferGeometry => new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(-sideAngle(0)).translate(0, y, 0);
-    add(this.geo('tramp-arrow-outline', () => lay(arrow(0.045), top + 0.006)), mat('dark', 0x16205e));
-    add(this.geo('tramp-arrow', () => lay(arrow(0), top + 0.014)), mat('glow', COLORS.trampolineArrow));
+    const outline = add(this.geo('tramp-arrow-outline', () => lay(arrow(0.045), top + 0.006)), mat('dark', 0x16205e));
+    const arrowMesh = add(this.geo('tramp-arrow', () => lay(arrow(0), top + 0.014)), mat('glow', COLORS.trampolineArrow));
+    this.parts.pad = [padMesh, outline, arrowMesh];
   }
 
   /** Catcher: a funnel with a rounded rim lip and a dark throat, plus the out-trough. */
   private addCatcher(add: AddFn, mat: MatFn, body: number, troughMat: Material): void {
     add(this.geo('catcher-troughs', () => roundTroughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), troughMat);
     add(this.geo('catcher-funnel', () => funnelGeometry(this.seg(40))), mat('toy', 0xffffff, { vc: true }));
-    add(this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.03, 0.05, 12, 40).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH + 0.005, 0)), mat('toy', lighten(body, 0.45)));
+    this.parts.rim = add(this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.03, 0.05, 12, 40).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH + 0.005, 0)), mat('toy', lighten(body, 0.45)));
   }
 
   /** Start: a little round tower with a roof and a flag, behind the exit so it never hides the ramp. */

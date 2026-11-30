@@ -91,6 +91,10 @@ export class MarbleView {
   private squashAmp = 0;
   private squashT = 99;
   private baseY = 0;
+  /** Happy hop at the goal: the marble pops up out of the cup so its face shows. */
+  private lift = 0;
+  private liftT = -1;
+  private liftTo = 0;
   private sparkleDist = 0;
   private sparkleEvery = 0.28;
   private velX = 0;
@@ -232,6 +236,14 @@ export class MarbleView {
     return this.eyes?.expression ?? 'normal';
   }
 
+  /** The marble reached the goal: it hops up out of the cup (statically, with reduced motion). */
+  celebrate(animate: boolean): void {
+    if (!this.nextQuality) return;
+    this.liftTo = 0.36;
+    if (animate) this.liftT = 0;
+    else this.lift = this.liftTo;
+  }
+
   /** Landing squash: strength 0..1 (squashes the sphere flat, then it wobbles back). */
   squash(strength: number): void {
     if (!this.nextQuality) return;
@@ -269,7 +281,7 @@ export class MarbleView {
     this.baseY = y + lift;
     this.posX = x;
     this.posZ = z;
-    this.rig.position.set(x, this.baseY, z);
+    this.rig.position.set(x, this.baseY + this.lift, z);
     if (this.nextQuality) {
       this.eyes?.setVisible(true);
       this.blob.visible = true;
@@ -286,6 +298,8 @@ export class MarbleView {
     this.squashT = 99;
     this.rig.scale.setScalar(1);
     this.sparkleDist = 0;
+    this.lift = 0;
+    this.liftT = -1;
   }
 
   /** Show the dotted trail from `count` xyz triples in `src`. */
@@ -356,6 +370,13 @@ export class MarbleView {
   private updateNext(dt: number): void {
     if (!this.nextQuality || !this.marble.visible) return;
     const r = MARBLE_RADIUS * VISUAL_SCALE;
+    if (this.liftT >= 0) {
+      this.liftT += dt;
+      const k = Math.min(this.liftT / 0.45, 1);
+      // Ease out with a little overshoot, then bob gently.
+      const x = k - 1;
+      this.lift = this.liftTo * (1 + 2.2 * x * x * x + 1.2 * x * x) + (k >= 1 ? 0.025 * Math.sin((this.liftT - 0.45) * 5) : 0);
+    }
     if (this.squashT < 1) {
       this.squashT += dt;
       const t = this.squashT;
@@ -365,15 +386,17 @@ export class MarbleView {
       const sxz = 1 + s * 0.55;
       this.rig.scale.set(sxz, sy, sxz);
       // Keep the bottom of the sphere where it was.
-      this.rig.position.y = this.baseY - (1 - sy) * r;
+      this.rig.position.y = this.baseY + this.lift - (1 - sy) * r;
     } else if (this.rig.scale.y !== 1) {
       this.rig.scale.setScalar(1);
-      this.rig.position.y = this.baseY;
+      this.rig.position.y = this.baseY + this.lift;
+    } else {
+      this.rig.position.y = this.baseY + this.lift;
     }
     const d = Math.hypot(this.velX, this.velY, this.velZ);
     if (this.eyes && this.camera) {
       if (d > 1e-5) this.eyes.look((this.velX / d) * 1.5, (this.velY / d) * 1.5, (this.velZ / d) * 1.5, this.camera);
-      this.eyes.update(dt, this.posX, this.baseY, this.posZ, this.camera);
+      this.eyes.update(dt, this.posX, this.baseY + this.lift, this.posZ, this.camera);
     }
     // Sparkle trail: a spark every so often while moving.
     if (this.particles && d > 0) {

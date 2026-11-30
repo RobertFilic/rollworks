@@ -7,8 +7,8 @@ import type { Vec3 } from '../core/types';
 
 export type CamMode = 'build' | 'follow' | 'orbit';
 
-export const FOLLOW_ZOOM = 1.28;
-export const ORBIT_ZOOM = 1.4;
+export const FOLLOW_ZOOM = 1.2;
+export const ORBIT_ZOOM = 1.25;
 /** Win orbit: how long and how far (radians, must stay <= 60 degrees). */
 export const ORBIT_MS = 1500;
 export const ORBIT_ANGLE = 0.9;
@@ -67,9 +67,9 @@ export class RunCamera {
     let kZoom = 5;
     if (this.mode === 'follow' && marble) {
       // Partial follow: the board stays mostly in view, the marble stays near the middle.
-      tx = marble.x * 0.85;
-      ty = marble.y * 0.6;
-      tz = marble.z * 0.85;
+      tx = marble.x * 0.6;
+      ty = marble.y * 0.45;
+      tz = marble.z * 0.6;
       tzoom = FOLLOW_ZOOM;
       kFocus = 4.5;
       kZoom = 2.5;

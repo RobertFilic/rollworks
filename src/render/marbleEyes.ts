@@ -91,15 +91,6 @@ function arcTex(): CanvasTexture | null {
 /** Heavy lid: a flat-bottomed cap that covers the top of the eye, slanted (drawn for the left eye). */
 function lidTex(): CanvasTexture | null {
   return tex(64, (g, s) => {
-    g.fillStyle = '#c3122f';
-    g.strokeStyle = INK;
-    g.lineWidth = s * 0.05;
-    g.beginPath();
-    g.moveTo(s * 0.0, s * 0.18);
-    g.lineTo(s * 1.0, s * 0.62);
-    g.lineTo(s * 1.0, s * -0.1);
-    g.lineTo(s * 0.0, s * -0.1);
-    g.closePath();
     g.save();
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.49, 0, 6.2832);
@@ -112,6 +103,8 @@ function lidTex(): CanvasTexture | null {
     g.closePath();
     g.fillStyle = '#d4223d';
     g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = s * 0.06;
     g.beginPath();
     g.moveTo(0, s * 0.1);
     g.lineTo(s, s * 0.55);
