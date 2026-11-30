@@ -12,7 +12,20 @@ import { GameUI, type UiPhase } from './ui/ui';
 import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
 import { recordStars } from './ui/progress';
-import { formatHash, parseHash, sameRoute, type Route } from './ui/route';
+import { formatHash, parseHash, parseParams, sameRoute, settingsSuffix, type Route } from './ui/route';
+import {
+  loadLook,
+  loadQuality,
+  resolveLook,
+  resolveQuality,
+  saveLook,
+  saveQuality,
+  TierSampler,
+  asQuality,
+  type Look,
+  type Quality,
+} from './render/settings';
+import { FpsOverlay, PreviewBadge } from './ui/devOverlay';
 
 
 const MISS_KEYS: Record<MissReason, StringKey> = {
@@ -71,9 +84,56 @@ function boot(): void {
   const home = new HomeScreen(root, {
     onLevel: (id) => go({ kind: 'level', id }),
     onFree: () => go({ kind: 'free' }),
+    isNewLook: () => look === 'next',
+    onNewLook: (on) => {
+      look = on ? 'next' : 'classic';
+      saveLook(look);
+      // A look in the hash would override the toggle on the next navigation: keep it in step.
+      if (parseParams(location.hash).look !== null) {
+        try {
+          history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/([#&])look=[^&]*/, `$1look=${look}`));
+        } catch {
+          /* ignore */
+        }
+      }
+      applySettings();
+    },
   });
 
   const gs = new GameScene(canvas, state.radius, () => ui.insets());
+  const overlay = new FpsOverlay(root);
+  const badge = new PreviewBadge(root);
+
+  // Look and quality: hash > remembered > default (quality: measured when unknown).
+  let look: Look = resolveLook(parseParams(location.hash).look, loadLook());
+  let quality: Quality = 'medium';
+  let qualityKnown = false;
+  let sampler: TierSampler | null = null;
+
+  function applySettings(): void {
+    const params = parseParams(location.hash);
+    gs.setLook(look);
+    gs.setQuality(quality);
+    badge.set(look);
+    overlay.setEnabled(params.fps);
+    overlay.setInfo(look, qualityKnown ? quality : 'auto');
+  }
+  function resolveSettings(): void {
+    const params = parseParams(location.hash);
+    // A look in the hash wins over the remembered one (and is not remembered itself).
+    look = resolveLook(params.look, loadLook());
+    const hashQ = asQuality(params.quality);
+    if (hashQ) saveQuality(hashQ);
+    const q = resolveQuality(params.quality, loadQuality());
+    if (q) {
+      quality = q;
+      qualityKnown = true;
+      sampler = null;
+    } else if (!qualityKnown) {
+      sampler = new TierSampler();
+    }
+    applySettings();
+  }
   let goalPos = { x: 0, y: 0, z: 0 };
 
   function updateGhost(): void {
@@ -146,13 +206,16 @@ function boot(): void {
   function go(r: Route): void {
     if (route && sameRoute(route, r)) return;
     try {
-      history.pushState(null, '', location.pathname + location.search + formatHash(r));
+      history.pushState(null, '', location.pathname + location.search + formatHash(r, settingsSuffix(location.hash)));
     } catch {
       /* some embeds forbid it; the screen still changes */
     }
     apply(r);
   }
-  const fromHash = (): void => apply(parseHash(location.hash, LEVELS.map((l) => l.id)));
+  const fromHash = (): void => {
+    resolveSettings();
+    apply(parseHash(location.hash, LEVELS.map((l) => l.id)));
+  };
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('popstate', fromHash);
 
@@ -294,7 +357,20 @@ function boot(): void {
       if (phase === 'running' && !playback.running) finish(playback);
     }
     gs.marble.update(dtMs / 1000);
-    if (route?.kind !== 'home') gs.render();
+    if (route?.kind !== 'home') {
+      gs.render();
+      if (sampler) {
+        const tier = sampler.push(dtMs);
+        if (tier) {
+          sampler = null;
+          quality = tier;
+          qualityKnown = true;
+          saveQuality(tier);
+          applySettings();
+        }
+      }
+    }
+    overlay.frame(dtMs, gs.renderer);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

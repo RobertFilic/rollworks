@@ -32,6 +32,7 @@ import { IsoCamera, type Insets } from '../camera/isoCamera';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { MarbleView } from './marbleView';
 import { COLORS } from './palette';
+import { qualitySettings, type Look, type Quality } from './settings';
 import { PieceMeshFactory, PLATE_BOTTOM, PLATE_TOP, type PieceView, type PieceVariant } from './pieceMesh';
 
 /** Duration of the in-place turn animation of a piece. */
@@ -85,6 +86,9 @@ export class GameScene {
   private readonly sun: DirectionalLight;
   private readonly rockHeights = new Map<string, number>();
   private timeS = 0;
+  private look: Look = 'classic';
+  private quality: Quality = 'medium';
+  private shadowSize = 1024;
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
 
@@ -151,6 +155,33 @@ export class GameScene {
     this.scene.add(this.activeRing);
 
     this.iso = new IsoCamera(boardRadius * Math.sqrt(3));
+    this.resize();
+  }
+
+  /** Switch look. 'next' currently renders like 'classic'; quality settings follow the look. */
+  setLook(look: Look): void {
+    if (look === this.look) return;
+    this.look = look;
+    this.applyQuality();
+  }
+
+  /** Set the quality tier (only affects the 'next' look for now). */
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.applyQuality();
+  }
+
+  private applyQuality(): void {
+    const s = qualitySettings(this.look, this.quality);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.maxPixelRatio));
+    this.sun.castShadow = s.shadowSize > 0;
+    if (s.shadowSize > 0 && s.shadowSize !== this.shadowSize) {
+      this.shadowSize = s.shadowSize;
+      this.sun.shadow.mapSize.set(s.shadowSize, s.shadowSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
     this.resize();
   }
 

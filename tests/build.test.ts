@@ -5,7 +5,8 @@ import { pickHex, stackTopY } from '../src/build/pick';
 import { levelSetup, SANDBOX } from '../src/build/sandbox';
 import { LEVELS, starsFor } from '../src/levels';
 import { bestStars, recordStars } from '../src/ui/progress';
-import { formatHash, parseHash } from '../src/ui/route';
+import { formatHash, parseHash, parseParams, settingsSuffix } from '../src/ui/route';
+import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples } from '../src/render/settings';
 import { fitView } from '../src/camera/isoCamera';
 import { hexToWorld } from '../src/core/hex';
 import { SIM_DT } from '../src/core/constants';
@@ -460,5 +461,81 @@ describe('terrain in the builder', () => {
   it('level setups copy terrain', () => {
     const lv = { ...LEVELS[0]!, terrain: setup.terrain };
     expect(levelSetup(lv).terrain).toEqual(setup.terrain);
+  });
+});
+
+describe('hash routes with params', () => {
+  const ids = ['w1-01', 'w1-03'];
+  it('parses a level with settings params', () => {
+    expect(parseHash('#level=w1-03&look=next&fps', ids)).toEqual({ kind: 'level', id: 'w1-03' });
+    expect(parseParams('#level=w1-03&look=next&fps')).toEqual({ look: 'next', quality: null, fps: true });
+  });
+  it('parses free with quality, and params before the route', () => {
+    expect(parseHash('#free&quality=low', ids)).toEqual({ kind: 'free' });
+    expect(parseParams('#free&quality=low')).toEqual({ look: null, quality: 'low', fps: false });
+    expect(parseHash('#look=next&level=w1-01', ids)).toEqual({ kind: 'level', id: 'w1-01' });
+  });
+  it('keeps legacy links working', () => {
+    expect(parseHash('#level=w1-03', ids)).toEqual({ kind: 'level', id: 'w1-03' });
+    expect(parseHash('#free', ids)).toEqual({ kind: 'free' });
+    expect(parseHash('', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#level=nope&look=next', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#look=next', ids)).toEqual({ kind: 'home' });
+    expect(parseParams('')).toEqual({ look: null, quality: null, fps: false });
+  });
+  it('formats routes and carries settings along', () => {
+    expect(formatHash({ kind: 'level', id: 'w1-03' })).toBe('#level=w1-03');
+    expect(formatHash({ kind: 'home' })).toBe('');
+    const suffix = settingsSuffix('#level=w1-01&look=next&fps&junk=1');
+    expect(suffix).toBe('look=next&fps');
+    expect(formatHash({ kind: 'free' }, suffix)).toBe('#free&look=next&fps');
+    expect(formatHash({ kind: 'home' }, suffix)).toBe('#look=next&fps');
+  });
+});
+
+describe('look and quality settings', () => {
+  it('look: hash > stored > classic, ignoring junk', () => {
+    expect(resolveLook('next', 'classic')).toBe('next');
+    expect(resolveLook('classic', 'next')).toBe('classic');
+    expect(resolveLook(null, 'next')).toBe('next');
+    expect(resolveLook('bogus', 'next')).toBe('next');
+    expect(resolveLook(null, null)).toBe('classic');
+    expect(resolveLook('bogus', 'bogus')).toBe('classic');
+  });
+  it('quality: hash > stored, null when unknown', () => {
+    expect(resolveQuality('low', 'high')).toBe('low');
+    expect(resolveQuality(null, 'medium')).toBe('medium');
+    expect(resolveQuality('x', 'high')).toBe('high');
+    expect(resolveQuality(null, null)).toBeNull();
+    expect(resolveQuality('x', 'y')).toBeNull();
+  });
+  it('picks a tier from frame time', () => {
+    expect(pickTier(8)).toBe('high');
+    expect(pickTier(12)).toBe('high');
+    expect(pickTier(12.1)).toBe('medium');
+    expect(pickTier(20)).toBe('medium');
+    expect(pickTier(20.1)).toBe('low');
+    expect(tierFromSamples([10, 10, 14])).toBe('high');
+    expect(tierFromSamples([16.7, 16.7])).toBe('medium');
+    expect(tierFromSamples([40, 30])).toBe('low');
+    expect(tierFromSamples([])).toBe('medium');
+  });
+  it('sampler skips warm-up frames and finishes after ~2 s', () => {
+    const s = new TierSampler();
+    for (let i = 0; i < SAMPLE_SKIP_FRAMES; i++) expect(s.push(500)).toBeNull(); // slow warm-up is ignored
+    let tier = null;
+    let n = 0;
+    while (!tier && n < 1000) {
+      tier = s.push(10);
+      n++;
+    }
+    expect(tier).toBe('high');
+    expect(n).toBe(200);
+  });
+  it('classic keeps today settings in every tier', () => {
+    for (const q of ['low', 'medium', 'high'] as const) expect(qualitySettings('classic', q)).toEqual({ maxPixelRatio: 2, shadowSize: 1024 });
+    expect(qualitySettings('next', 'low')).toEqual({ maxPixelRatio: 1, shadowSize: 0 });
+    expect(qualitySettings('next', 'medium')).toEqual({ maxPixelRatio: 1.5, shadowSize: 1024 });
+    expect(qualitySettings('next', 'high')).toEqual({ maxPixelRatio: 2, shadowSize: 2048 });
   });
 });

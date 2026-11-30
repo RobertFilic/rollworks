@@ -41,6 +41,7 @@ const DICT = {
     world1: 'Meadow',
     world2: 'Wild Valley',
     worldWord: 'World',
+    newLook: 'New look (preview)',
   },
   sl: {
     title: 'Rollworks',
@@ -81,6 +82,7 @@ const DICT = {
     world1: 'Travnik',
     world2: 'Divja dolina',
     worldWord: 'Svet',
+    newLook: 'Nov videz (predogled)',
   },
 } as const;
 
