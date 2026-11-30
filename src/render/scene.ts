@@ -127,7 +127,10 @@ export class GameScene {
   private readonly swayObjs: Object3D[] = [];
   private swayScan = 0;
   private readonly collectSway = (o: Object3D): void => {
-    if (o.userData.sway) this.swayObjs.push(o);
+    // Only numeric sway (an amplitude in radians) is swayed here by rotating the object. Scenery
+    // flags `sway: true` and bends its tops in the vertex shader; rotating its instanced meshes
+    // (which sit at the board origin) made whole trees bob up and down across the island.
+    if (typeof o.userData.sway === 'number') this.swayObjs.push(o);
   };
   private readonly ghosts = new Map<string, PieceView>();
   private activeGhost: PieceView | null = null;
