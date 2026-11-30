@@ -27,8 +27,11 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 
 
-| Q17 | 🔴 | **Scope 5 re-check on your iPhone** after merging the tuning PR: fps on w2-02 (target steady 60, ~55 calls), cannon flash/smoke (too big?), water waves, marble colour and eyes, camera shake strength | You | `…/rollworks/#level=w2-02&look=next&fps` |
 | Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
+
+| Q19 | 🔴 | Fix scenery sway: trees bob up and down instead of bending at the top | Design | Director, iPhone |
+| Q20 | 🟡 | More realistic water waves (keep it fast: ~69 fps now on iPhone) | Render | Director, iPhone |
+| Q21 | 🟡 | Much better cannon smoke and slow motion (the spectacle moments) | Render | Director, iPhone |
 
 ## Ideas (things you may not have considered)
 
@@ -46,6 +49,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — Scope 5 device check: director's iPhone holds a constant ~69 fps on the new look after tuning.
 - 2026-11-30 — New look scopes 3 and 4: building animations, aim preview, marble eyes and expressions, machine reactions, follow-cam with slow-mo, win orbit, scenery on the island rim.
 - 2026-11-30 — Gate A passed: director approved the new look (scopes 0–2) and started scopes 3 and 4.
 - 2026-11-30 — Director approved the roadmap (M1–M7) and the New Look plan. M1 scope 0 started.
