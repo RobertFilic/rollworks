@@ -130,6 +130,11 @@ export class Sky {
     this.layout();
   }
 
+  /** Fewer clouds on medium/low (the first ones are the nearest to the frame). */
+  setQuality(q: 'low' | 'medium' | 'high'): void {
+    this.clouds.count = q === 'high' ? CLOUDS.length : 6;
+  }
+
   setMood(m: MoodDef): void {
     const u = this.skyMat.uniforms as { top: { value: Color }; mid: { value: Color }; bottom: { value: Color } };
     u.top.value.setHex(m.skyTop);

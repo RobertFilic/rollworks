@@ -714,7 +714,9 @@ export function buildScenery(opts: SceneryOptions): Scenery {
   const geos: BufferGeometry[] = [];
   const mats: Material[] = [];
   const instanced: InstancedMesh[] = [];
-  const shadows = opts.quality === 'high';
+  // Props never cast shadows: on a phone every caster is another draw in the shadow pass, and the
+  // rim props barely land on anything. (Soft AO is baked into the island instead.)
+  const shadows = false;
   const placed: Placement[] = [];
   let triangles = 0;
 

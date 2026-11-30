@@ -17,6 +17,7 @@ export class FpsOverlay {
   private lastMs = 0;
   private look: Look = 'classic';
   private quality: Quality | 'auto' = 'auto';
+  private drops = 0;
 
   constructor(parent: HTMLElement) {
     this.el.style.cssText =
@@ -29,9 +30,10 @@ export class FpsOverlay {
     this.el.hidden = !on;
   }
 
-  setInfo(look: Look, quality: Quality | 'auto'): void {
+  setInfo(look: Look, quality: Quality | 'auto', drops = 0): void {
     this.look = look;
     this.quality = quality;
+    this.drops = drops;
   }
 
   /** Call once per frame after rendering. */
@@ -50,7 +52,7 @@ export class FpsOverlay {
     this.el.textContent =
       `${(1000 / avg).toFixed(0)} fps  ${this.lastMs.toFixed(1)} ms\n` +
       `calls ${info.calls}  tris ${info.triangles}\n` +
-      `look ${this.look}  quality ${this.quality}`;
+      `look ${this.look}  quality ${this.quality}${this.drops > 0 ? `  auto↓${this.drops}` : ''}`;
   }
 }
 

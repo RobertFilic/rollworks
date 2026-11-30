@@ -179,6 +179,11 @@ export class GameScene {
 
     this.boardMesh = new BoardMesh(boardRadius);
     this.marble = new MarbleView(this.env);
+    this.boardMesh.group.name = 'board';
+    this.pieces.name = 'pieces';
+    this.marble.group.name = 'marble';
+    this.particles.points.name = 'particles';
+    this.aim.group.name = 'aim';
     this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
@@ -208,6 +213,7 @@ export class GameScene {
       side: DoubleSide,
     });
     this.activeRing = new Mesh(this.activeRingGeo, this.activeRingMat);
+    this.activeRing.name = 'ring';
     this.activeRing.renderOrder = 4;
     this.activeRing.visible = false;
     this.scene.add(this.activeRing);
@@ -260,6 +266,8 @@ export class GameScene {
     if (next) {
       if (!this.sky) {
         this.sky = new Sky();
+        this.sky.skyMesh.name = 'sky';
+        this.sky.clouds.name = 'clouds';
         this.scene.add(this.sky.skyMesh, this.sky.clouds);
       }
       this.sky.skyMesh.visible = true;
@@ -325,6 +333,7 @@ export class GameScene {
     this.disposeIsland();
     if (!this.next) return;
     this.island = new Island(this.boardRadius, MOODS[this.mood]);
+    this.island.group.name = 'island';
     this.scene.add(this.island.group);
     // Scenery on the island rim. Seeded by the board itself, so a level always gets the same props.
     this.scenery = buildScenery({
@@ -334,6 +343,7 @@ export class GameScene {
       quality: this.quality,
       seed: `${this.boardRadius}|${JSON.stringify(this.terrain)}`,
     });
+    this.scenery.group.name = 'scenery';
     this.scene.add(this.scenery.group);
   }
 
@@ -362,6 +372,7 @@ export class GameScene {
     const s = qualitySettings(this.look, this.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.maxPixelRatio));
     this.particles.setQuality(this.quality);
+    this.sky?.setQuality(this.quality);
     this.sun.castShadow = s.shadowSize > 0;
     if (s.shadowSize > 0 && s.shadowSize !== this.shadowSize) {
       this.shadowSize = s.shadowSize;
@@ -424,6 +435,7 @@ export class GameScene {
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
     this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
+    this.boardMesh.group.name = 'board';
     this.scene.add(this.boardMesh.group);
     for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
   }
@@ -672,6 +684,16 @@ export class GameScene {
     this.aim.setVisible(on);
   }
 
+  private readonly towardCam = { x: 0, y: 0, z: 0 };
+  /** Unit vector from the scene toward the camera (valid until the next call). */
+  towardCamera(): { x: number; y: number; z: number } {
+    const e = this.iso.camera.matrixWorld.elements;
+    this.towardCam.x = e[8]!;
+    this.towardCam.y = e[9]!;
+    this.towardCam.z = e[10]!;
+    return this.towardCam;
+  }
+
   /** Is the 'next' look active? */
   get isNext(): boolean {
     return this.next;
@@ -706,6 +728,7 @@ export class GameScene {
     if (!view) {
       view = this.factory.create(pv.placement.type, variant);
       this.ghosts.set(key, view);
+      view.group.name = 'ghost';
       this.scene.add(view.group);
     }
     this.place(view.group, pv.placement);

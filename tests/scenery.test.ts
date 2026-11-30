@@ -107,7 +107,7 @@ describe('scenery', () => {
     }
   });
 
-  it('casts shadows on high only and flags swaying meshes', () => {
+  it('casts no shadows on any tier (shadow pass budget) and flags swaying meshes', () => {
     const lo = build('medium');
     const hi = build('high');
     let loShadow = 0;
@@ -115,7 +115,7 @@ describe('scenery', () => {
     lo.group.traverse((o) => (loShadow += (o as Mesh).castShadow ? 1 : 0));
     hi.group.traverse((o) => (hiShadow += (o as Mesh).castShadow ? 1 : 0));
     expect(loShadow).toBe(0);
-    expect(hiShadow).toBeGreaterThan(0);
+    expect(hiShadow).toBe(0);
     const swaying = meshes(hi.group).filter((m) => m.userData.sway).map((m) => m.name);
     expect(swaying).toEqual(expect.arrayContaining(['scenery-tuft', 'scenery-flower']));
     lo.dispose();

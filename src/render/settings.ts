@@ -73,6 +73,75 @@ export class TierSampler {
   }
 }
 
+/** What we know about the device without measuring it. */
+export interface DeviceInfo {
+  /** Primary pointer is a finger (`(pointer: coarse)`). */
+  coarsePointer: boolean;
+  /** Shorter side of the viewport in CSS px. */
+  shortSide: number;
+}
+
+/**
+ * Phones (finger + small screen) start at medium: sampling a calm home screen picked 'high' on an
+ * iPhone that then ran at 38 fps. Tablets and desktops return null (= measure them).
+ */
+export function phoneDefault(d: DeviceInfo): Quality | null {
+  return d.coarsePointer && d.shortSide <= 600 ? 'medium' : null;
+}
+
+export function deviceInfo(): DeviceInfo {
+  let coarse = false;
+  try {
+    coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  } catch {
+    coarse = false;
+  }
+  return { coarsePointer: coarse, shortSide: Math.min(window.innerWidth, window.innerHeight) };
+}
+
+export const ADAPT_SLOW_MS = 22;
+export const ADAPT_WINDOW_MS = 2000;
+/** Frames ignored after a tier change (the rebuild itself hitches). */
+export const ADAPT_SETTLE_MS = 1000;
+/** A frame longer than this is a tab switch or a rebuild, not the device being slow. */
+export const ADAPT_IGNORE_MS = 250;
+
+const DOWN: Record<Quality, Quality> = { high: 'medium', medium: 'low', low: 'low' };
+
+/**
+ * Adaptive quality: feed it every frame time. When a 2 s window averages above 22 ms it drops one
+ * tier (high -> medium -> low) and returns the new tier; otherwise null. It never goes up.
+ */
+export class AdaptiveTier {
+  private elapsed = 0;
+  private sum = 0;
+  private frames = 0;
+  private settle = ADAPT_SETTLE_MS;
+  /** How many times it has dropped. */
+  drops = 0;
+
+  constructor(public tier: Quality) {}
+
+  push(dtMs: number): Quality | null {
+    if (dtMs > ADAPT_IGNORE_MS || this.tier === 'low') return null;
+    if (this.settle > 0) {
+      this.settle -= dtMs;
+      return null;
+    }
+    this.sum += dtMs;
+    this.elapsed += dtMs;
+    this.frames++;
+    if (this.elapsed < ADAPT_WINDOW_MS) return null;
+    const avg = this.sum / this.frames;
+    this.elapsed = this.sum = this.frames = 0;
+    if (avg <= ADAPT_SLOW_MS) return null;
+    this.tier = DOWN[this.tier];
+    this.drops++;
+    this.settle = ADAPT_SETTLE_MS;
+    return this.tier;
+  }
+}
+
 export interface QualitySettings {
   /** Cap on devicePixelRatio. */
   maxPixelRatio: number;
@@ -81,8 +150,8 @@ export interface QualitySettings {
 }
 
 const NEXT_TIERS: Record<Quality, QualitySettings> = {
-  low: { maxPixelRatio: 1, shadowSize: 0 },
-  medium: { maxPixelRatio: 1.5, shadowSize: 1024 },
+  low: { maxPixelRatio: 1.25, shadowSize: 0 },
+  medium: { maxPixelRatio: 1.75, shadowSize: 1024 },
   high: { maxPixelRatio: 2, shadowSize: 2048 },
 };
 /** Today's settings, whatever the tier. */
@@ -98,7 +167,8 @@ export function usesPost(look: Look, q: Quality): boolean {
 }
 
 const LOOK_KEY = 'rollworks.look';
-const QUALITY_KEY = 'rollworks.quality';
+// v2: older values came from the calm-screen sampler and put phones on 'high'.
+const QUALITY_KEY = 'rollworks.quality.v2';
 
 function read(key: string): string | null {
   try {

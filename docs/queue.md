@@ -27,7 +27,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 
 
-| Q17 | 🔴 | **Scope 5: device check.** Open the new look with `&fps` on your phone and tablet, play 3 levels, tell me fps and anything that stutters | You | `…/rollworks/#level=w2-02&look=next&fps` |
+| Q17 | 🔴 | **Scope 5 re-check on your iPhone** after merging the tuning PR: fps on w2-02 (target steady 60, ~55 calls), cannon flash/smoke (too big?), water waves, marble colour and eyes, camera shake strength | You | `…/rollworks/#level=w2-02&look=next&fps` |
 | Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
 
 ## Ideas (things you may not have considered)

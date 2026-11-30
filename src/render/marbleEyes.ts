@@ -2,9 +2,10 @@
  * The marble's face ('next' look): two big cartoon eyes that always sit on the camera-facing side
  * (they do not roll with the glass), look where the marble is heading, blink now and then, and
  * change expression: normal, wide, dizzy (spiral), happy (squint arcs), grumpy (heavy lids).
- * Drawn as camera-facing quads with small canvas textures; no per-frame allocation.
+ * Drawn as camera-facing quads with small canvas textures, all batched into ONE mesh (one draw
+ * call) that reads from a single atlas; no per-frame allocation.
  */
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Camera, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, Mesh, MeshBasicMaterial, Object3D, SRGBColorSpace, Vector3, type Camera } from 'three';
 import { MARBLE_RADIUS } from '../core/constants';
 
 export type Expression = 'normal' | 'wide' | 'dizzy' | 'happy' | 'grumpy';
@@ -12,20 +13,8 @@ export type Expression = 'normal' | 'wide' | 'dizzy' | 'happy' | 'grumpy';
 const INK = '#2b1a3a';
 const R = MARBLE_RADIUS * 1.25; // the visual marble radius
 
-function tex(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void): CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (!g) return null;
-  draw(g, size);
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
-function whiteTex(): CanvasTexture | null {
-  return tex(64, (g, s) => {
+function drawWhite(g: CanvasRenderingContext2D, s: number): void {
+  {
     g.fillStyle = INK;
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.49, 0, 6.2832);
@@ -34,11 +23,11 @@ function whiteTex(): CanvasTexture | null {
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.43, 0, 6.2832);
     g.fill();
-  });
+  }
 }
 
-function pupilTex(): CanvasTexture | null {
-  return tex(64, (g, s) => {
+function drawPupil(g: CanvasRenderingContext2D, s: number): void {
+  {
     g.fillStyle = INK;
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.48, 0, 6.2832);
@@ -47,11 +36,11 @@ function pupilTex(): CanvasTexture | null {
     g.beginPath();
     g.arc(s * 0.62, s * 0.36, s * 0.16, 0, 6.2832);
     g.fill();
-  });
+  }
 }
 
-function spiralTex(): CanvasTexture | null {
-  return tex(96, (g, s) => {
+function drawSpiral(g: CanvasRenderingContext2D, s: number): void {
+  {
     g.fillStyle = INK;
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.49, 0, 6.2832);
@@ -73,24 +62,24 @@ function spiralTex(): CanvasTexture | null {
       else g.lineTo(x, y);
     }
     g.stroke();
-  });
+  }
 }
 
 /** Happy squint: a thick upward arc (^). */
-function arcTex(): CanvasTexture | null {
-  return tex(64, (g, s) => {
+function drawArc(g: CanvasRenderingContext2D, s: number): void {
+  {
     g.strokeStyle = INK;
     g.lineWidth = s * 0.17;
     g.lineCap = 'round';
     g.beginPath();
     g.arc(s / 2, s * 0.72, s * 0.3, Math.PI * 1.1, Math.PI * 1.9);
     g.stroke();
-  });
+  }
 }
 
 /** Heavy lid: a flat-bottomed cap that covers the top of the eye, slanted (drawn for the left eye). */
-function lidTex(): CanvasTexture | null {
-  return tex(64, (g, s) => {
+function drawLid(g: CanvasRenderingContext2D, s: number): void {
+  {
     g.save();
     g.beginPath();
     g.arc(s / 2, s / 2, s * 0.49, 0, 6.2832);
@@ -110,42 +99,71 @@ function lidTex(): CanvasTexture | null {
     g.lineTo(s, s * 0.55);
     g.stroke();
     g.restore();
-  });
-}
-
-class Eye {
-  readonly group = new Group();
-  readonly white: Mesh;
-  readonly pupil: Mesh;
-  readonly lid: Mesh;
-  readonly arc: Mesh;
-
-  constructor(geo: PlaneGeometry, mats: { white: MeshBasicMaterial; pupil: MeshBasicMaterial; lid: MeshBasicMaterial; arc: MeshBasicMaterial }, mirror: boolean) {
-    this.white = new Mesh(geo, mats.white);
-    this.pupil = new Mesh(geo, mats.pupil);
-    this.lid = new Mesh(geo, mats.lid);
-    this.arc = new Mesh(geo, mats.arc);
-    this.pupil.position.z = 0.002;
-    this.lid.position.z = 0.004;
-    this.arc.position.z = 0.003;
-    for (const m of [this.white, this.pupil, this.lid, this.arc]) {
-      m.renderOrder = 5;
-      m.frustumCulled = false;
-    }
-    // The lid texture is drawn slanting down to the right (left eye); mirror it for the right eye.
-    if (mirror) this.lid.scale.x = -1;
-    this.group.add(this.white, this.pupil, this.lid, this.arc);
   }
 }
 
-const mk = (map: Texture | null): MeshBasicMaterial =>
-  new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+/** Atlas cells (3 x 2, 128 px each). */
+const CELL = { white: 0, pupil: 1, spiral: 2, lid: 3, arc: 4 } as const;
+const ATLAS_COLS = 3;
+const ATLAS_ROWS = 2;
+const CELL_PX = 128;
+
+function atlasTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = CELL_PX * ATLAS_COLS;
+  c.height = CELL_PX * ATLAS_ROWS;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const draws = [drawWhite, drawPupil, drawSpiral, drawLid, drawArc];
+  draws.forEach((d, i) => {
+    g.save();
+    g.translate((i % ATLAS_COLS) * CELL_PX, Math.floor(i / ATLAS_COLS) * CELL_PX);
+    g.beginPath();
+    g.rect(0, 0, CELL_PX, CELL_PX);
+    g.clip();
+    d(g, CELL_PX);
+    g.restore();
+  });
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** One layer of an eye: only its transform, visibility and atlas cell; the batch draws it. */
+class Layer extends Object3D {
+  cell: number = CELL.white;
+}
+
+class Eye {
+  readonly group = new Object3D();
+  readonly white = new Layer();
+  readonly pupil = new Layer();
+  readonly lid = new Layer();
+  readonly arc = new Layer();
+
+  constructor(mirror: boolean) {
+    this.pupil.cell = CELL.pupil;
+    this.lid.cell = CELL.lid;
+    this.arc.cell = CELL.arc;
+    this.pupil.position.z = 0.002;
+    this.lid.position.z = 0.004;
+    this.arc.position.z = 0.003;
+    // The lid texture is drawn slanting down to the right (left eye); mirror it for the right eye.
+    if (mirror) this.lid.scale.x = -1;
+  }
+}
+
+const MAX_QUADS = 8;
 
 export class MarbleEyes {
   readonly group = new Group();
-  private readonly geo = new PlaneGeometry(1, 1);
-  private readonly textures: Array<CanvasTexture | null>;
-  private readonly mats: { white: MeshBasicMaterial; pupil: MeshBasicMaterial; spiral: MeshBasicMaterial; lid: MeshBasicMaterial; arc: MeshBasicMaterial };
+  private readonly geo = new BufferGeometry();
+  private readonly posAttr = new BufferAttribute(new Float32Array(MAX_QUADS * 4 * 3), 3).setUsage(DynamicDrawUsage);
+  private readonly uvAttr = new BufferAttribute(new Float32Array(MAX_QUADS * 4 * 2), 2).setUsage(DynamicDrawUsage);
+  private readonly atlas: CanvasTexture | null;
+  private readonly mat: MeshBasicMaterial;
+  private readonly mesh: Mesh;
   private readonly eyes: [Eye, Eye];
   private expr: Expression = 'normal';
   private time = 0;
@@ -161,13 +179,56 @@ export class MarbleEyes {
   private readonly toCam = new Vector3();
 
   constructor() {
-    const t = [whiteTex(), pupilTex(), spiralTex(), lidTex(), arcTex()];
-    this.textures = t;
-    this.mats = { white: mk(t[0]!), pupil: mk(t[1]!), spiral: mk(t[2]!), lid: mk(t[3]!), arc: mk(t[4]!) };
-    this.eyes = [new Eye(this.geo, this.mats, false), new Eye(this.geo, this.mats, true)];
-    this.group.add(this.eyes[0].group, this.eyes[1].group);
+    this.atlas = atlasTexture();
+    this.mat = new MeshBasicMaterial({ map: this.atlas, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    const idx: number[] = [];
+    for (let q = 0; q < MAX_QUADS; q++) idx.push(q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 2, q * 4 + 3, q * 4 + 1);
+    this.geo.setIndex(idx);
+    this.geo.setAttribute('position', this.posAttr);
+    this.geo.setAttribute('uv', this.uvAttr);
+    this.mesh = new Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    this.eyes = [new Eye(false), new Eye(true)];
+    this.group.add(this.mesh);
     this.group.visible = false;
     this.setExpression('normal');
+  }
+
+  /** Write every visible layer of both eyes into the one quad batch. */
+  private flush(): void {
+    const pos = this.posAttr.array as Float32Array;
+    const uv = this.uvAttr.array as Float32Array;
+    let n = 0;
+    for (const eye of this.eyes) {
+      const ex = eye.group.position.x;
+      const ey = eye.group.position.y;
+      const by = eye.group.scale.y;
+      for (const l of [eye.white, eye.pupil, eye.arc, eye.lid]) {
+        if (!l.visible) continue;
+        const c = Math.cos(l.rotation.z);
+        const s = Math.sin(l.rotation.z);
+        const sx = l.scale.x;
+        const sy = l.scale.y;
+        const u0 = (l.cell % ATLAS_COLS) / ATLAS_COLS;
+        const v0 = 1 - (Math.floor(l.cell / ATLAS_COLS) + 1) / ATLAS_ROWS;
+        for (let k = 0; k < 4; k++) {
+          const cx = (k & 1 ? 0.5 : -0.5) * sx;
+          const cy = (k & 2 ? -0.5 : 0.5) * sy;
+          const o = (n * 4 + k) * 3;
+          pos[o] = ex + l.position.x + cx * c - cy * s;
+          pos[o + 1] = ey + (l.position.y + cx * s + cy * c) * by;
+          pos[o + 2] = l.position.z;
+          const o2 = (n * 4 + k) * 2;
+          uv[o2] = u0 + (k & 1 ? 1 : 0) / ATLAS_COLS;
+          uv[o2 + 1] = v0 + (k & 2 ? 0 : 1) / ATLAS_ROWS;
+        }
+        n++;
+      }
+    }
+    this.geo.setDrawRange(0, n * 6);
+    this.posAttr.needsUpdate = true;
+    this.uvAttr.needsUpdate = true;
   }
 
   get expression(): Expression {
@@ -180,7 +241,7 @@ export class MarbleEyes {
       const spiral = e === 'dizzy';
       const happy = e === 'happy';
       eye.white.visible = !happy;
-      eye.white.material = spiral ? this.mats.spiral : this.mats.white;
+      eye.white.cell = spiral ? CELL.spiral : CELL.white;
       eye.pupil.visible = !happy && !spiral;
       eye.lid.visible = e === 'grumpy';
       eye.arc.visible = happy;
@@ -203,6 +264,7 @@ export class MarbleEyes {
       eye.lid.scale.x = (eye.lid.scale.x < 0 ? -1 : 1) * size;
       eye.arc.scale.set(size * 1.1, size * 1.1, 1);
     }
+    this.flush();
   }
 
   setVisible(on: boolean): void {
@@ -267,11 +329,12 @@ export class MarbleEyes {
       }
     }
     for (const eye of this.eyes) eye.group.scale.y = blink;
+    this.flush();
   }
 
   dispose(): void {
     this.geo.dispose();
-    for (const m of Object.values(this.mats)) m.dispose();
-    for (const t of this.textures) t?.dispose();
+    this.mat.dispose();
+    this.atlas?.dispose();
   }
 }

@@ -64,7 +64,7 @@ export class MachineRig {
       const b = p.barrel;
       // Recoil: shoved back along the barrel axis, then eased forward. Idle: a gentle nod.
       let back = 0;
-      if (!calm && t < OFF) back = 0.2 * (t < 0.04 ? t / 0.04 : Math.exp(-(t - 0.04) * 9)) * (1 + 0.15 * Math.sin(t * 30));
+      if (!calm && t < OFF) back = 0.34 * (t < 0.04 ? t / 0.04 : Math.exp(-(t - 0.04) * 6.5)) * (1 + 0.15 * Math.sin(t * 30));
       const nod = calm ? 0 : 0.03 * Math.sin(time * 1.7 + this.phase);
       const e = this.barrelRotZ + nod;
       b.rotation.z = e;

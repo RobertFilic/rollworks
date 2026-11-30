@@ -14,6 +14,9 @@ const SHAPE_PUFF = 0;
 const SHAPE_STAR = 1;
 const SHAPE_DISC = 2;
 const SHAPE_SPARK = 3;
+const SHAPE_FLASH = 4;
+const SHAPE_RING = 5;
+const SHAPE_CLOUD = 6;
 
 const VERT = /* glsl */ `
 attribute vec4 aColor;
@@ -37,6 +40,7 @@ void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r = length(p);
   float a;
+  vec3 rgb = vColor.rgb;
   if (vShape < 0.5) {
     a = smoothstep(1.0, 0.25, r);
   } else if (vShape < 1.5) {
@@ -47,6 +51,19 @@ void main() {
     a = smoothstep(edge + 0.06, edge - 0.06, r);
   } else if (vShape < 2.5) {
     a = smoothstep(1.0, 0.82, max(abs(p.x), abs(p.y)));
+  } else if (vShape > 5.5) {
+    // chunky cartoon puff: a clear edge, a little shade toward the lower right
+    a = smoothstep(1.0, 0.86, r);
+    rgb *= 1.0 - 0.2 * smoothstep(-0.3, 1.0, p.x * 0.5 - p.y * 0.6);
+  } else if (vShape > 4.5) {
+    // thin expanding ring
+    a = smoothstep(0.62, 0.8, r) * smoothstep(1.0, 0.9, r);
+  } else if (vShape > 3.5) {
+    // muzzle flash: hot core plus eight spikes
+    float ang = atan(p.x, -p.y);
+    float spike = pow(abs(cos(4.0 * ang)), 5.0);
+    a = max(smoothstep(0.5, 0.0, r), spike * smoothstep(1.0, 0.1, r));
+    rgb = mix(rgb, vec3(1.0), smoothstep(0.45, 0.0, r));
   } else {
     // four-point sparkle
     float d = min(abs(p.x), abs(p.y));
@@ -55,7 +72,7 @@ void main() {
     a = max(a, smoothstep(0.35, 0.0, r));
   }
   if (a * vColor.a < 0.01) discard;
-  gl_FragColor = vec4(vColor.rgb, vColor.a * a);
+  gl_FragColor = vec4(rgb, vColor.a * a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -168,16 +185,43 @@ export class Particles {
     }
   }
 
-  /** Cannon smoke: a puff shoved out along (dx, dz) with some rising grey puffs. */
-  smoke(x: number, y: number, z: number, dx: number, dz: number): void {
-    const n = this.count(8);
+  /**
+   * Cannon launch, made to read on a phone: a bright muzzle flash (about 0.12 s), a boom ring, a
+   * big chunky smoke puff (6-10 cartoon clouds that swell and fade over ~1 s, shoved out along
+   * (dx, dz) then drifting up) and a few sparks. Spawn counts barely depend on the tier.
+   */
+  smoke(x: number, y: number, z: number, dx: number, dz: number, calm = false, cam?: { x: number; y: number; z: number }): void {
+    const hot = calm ? 0.7 : 1;
+    // Pull the flash toward the camera so the barrel never hides it (particles are depth-tested).
+    const fx = x + (cam ? cam.x * 0.8 : 0);
+    const fy = y + (cam ? cam.y * 0.8 : 0);
+    const fz = z + (cam ? cam.z * 0.8 : 0);
+    // Flash: a big white-yellow star and an orange halo behind it.
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.14, 1.8, 2.8, 0xfff2b0, hot, 0, 0, SHAPE_FLASH);
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.18, 1.5, 2.2, 0xffa63a, 0.85 * hot, 0, 0, SHAPE_PUFF);
+    // Boom ring.
+    this.spawn(fx, fy + 0.04, fz, dx * 0.6, 0.1, dz * 0.6, 0.4, 0.7, 3.6, 0xffffff, 0.95, 0, 2.5, SHAPE_RING);
+    const n = this.density < 0.7 ? 7 : 9;
     for (let k = 0; k < n; k++) {
-      const sp = 0.6 + this.rnd() * 1.1;
-      const side = (this.rnd() - 0.5) * 0.9;
-      this.spawn(x, y, z, dx * sp - dz * side, 0.45 + this.rnd() * 0.5, dz * sp + dx * side, 0.8 + this.rnd() * 0.35, 0.26, 0.95, k % 3 === 0 ? 0xffffff : 0xdfe2ea, 0.95, -0.2, 2.0, SHAPE_PUFF);
+      const sp = 0.5 + this.rnd() * 1.5;
+      const side = (this.rnd() - 0.5) * 1.3;
+      const big = 0.8 + this.rnd() * 0.35;
+      this.spawn(x + (cam ? cam.x * 0.3 : 0), y + (cam ? cam.y * 0.3 : 0), z + (cam ? cam.z * 0.3 : 0), dx * sp - dz * side, 0.5 + this.rnd() * 0.7, dz * sp + dx * side, 0.85 + this.rnd() * 0.45, big * 0.55, big * 2.5, k % 3 === 0 ? 0xffffff : k % 3 === 1 ? 0xe6e7f2 : 0xc9cbe0, 0.96, -0.35, 1.8, SHAPE_CLOUD);
     }
-    for (let k = 0; k < this.count(4); k++) {
-      this.spawn(x, y, z, dx * (1.6 + this.rnd()) + (this.rnd() - 0.5) * 0.5, 0.5 + this.rnd() * 0.5, dz * (1.6 + this.rnd()) + (this.rnd() - 0.5) * 0.5, 0.35, 0.09, 0.02, 0xffd36a, 1, 0, 1.5, SHAPE_SPARK);
+    for (let k = 0; k < 6; k++) {
+      this.spawn(x, y, z, dx * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.6 + this.rnd() * 0.9, dz * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.4, 0.2, 0.03, 0xffd36a, 1, 2, 1.2, SHAPE_SPARK);
+    }
+  }
+
+  /** Trampoline "boing": a flash on the pad, two quick rings and a little dust. */
+  boing(x: number, y: number, z: number): void {
+    this.spawn(x, y + 0.2, z, 0, 0, 0, 0.16, 0.9, 1.9, 0xbfe3ff, 0.95, 0, 0, SHAPE_FLASH);
+    this.spawn(x, y + 0.04, z, 0, 0.05, 0, 0.36, 0.5, 2.6, 0xffffff, 0.95, 0, 0, SHAPE_RING);
+    this.spawn(x, y + 0.04, z, 0, 0.12, 0, 0.5, 0.35, 3.4, 0x7fbfff, 0.85, 0, 0, SHAPE_RING);
+    const n = 5;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.283 + this.rnd() * 0.6;
+      this.spawn(x, y, z, Math.cos(a) * 0.7, 0.35 + this.rnd() * 0.3, Math.sin(a) * 0.7, 0.6, 0.3, 0.9, 0xf6f8ff, 0.9, 0, 2.5, SHAPE_CLOUD);
     }
   }
 
