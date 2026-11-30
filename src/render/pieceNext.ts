@@ -80,8 +80,8 @@ export class NextPieces {
 
     if (type === 'goal') {
       add(this.geo('goal-plate', () => goalPlate()), plateMat);
-      add(this.geo('goal-cup', () => goalCup()), mat('toy', 0xffffff, { vc: true }));
-      add(this.geo('goal-rim', () => new TorusGeometry(GOAL_HOLE + 0.045, 0.05, 12, 40).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, PLATE_TOP + 0.015, 0);
+      add(this.geo('goal-cup', () => goalCup(this.seg(32))), mat('toy', 0xffffff, { vc: true }));
+      add(this.geo('goal-rim', () => new TorusGeometry(GOAL_HOLE + 0.045, 0.05, 10, this.seg(40)).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, PLATE_TOP + 0.015, 0);
     } else {
       add(this.geo('plate', () => bevelPlate(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH)), plateMat);
       if (type === 'trampoline') this.addTrampoline(add, mat, body);
@@ -143,21 +143,21 @@ export class NextPieces {
             [0.45, 0.14],
             [0, 0.14],
           ],
-          32,
+          this.seg(32),
         ).translate(0, PLATE_TOP, 0),
       ),
       mat('toy', body),
     );
-    add(this.geo('lift-glass', () => new CylinderGeometry(0.4, 0.4, tubeH, 32, 1, true).translate(0, tubeH / 2 - 0.02, 0)), mat('glass', COLORS.glass));
+    add(this.geo('lift-glass', () => new CylinderGeometry(0.4, 0.4, tubeH, this.seg(32), 1, true).translate(0, tubeH / 2 - 0.02, 0)), mat('glass', COLORS.glass));
     const spiral = this.geo('lift-spiral', () => {
       const turns = 3;
-      const n = 64;
+      const n = 48;
       const c: Vector3[] = [];
       for (let k = 0; k <= n; k++) {
         const a = (k / n) * turns * Math.PI * 2;
         c.push(new Vector3(Math.cos(a) * 0.29, 0.1 + (top + 0.1) * (k / n), Math.sin(a) * 0.29));
       }
-      return new TubeGeometry(new CatmullRomCurve3(c), 200, 0.05, 8, false);
+      return new TubeGeometry(new CatmullRomCurve3(c), this.rich ? 96 : 64, 0.05, 6, false);
     });
     add(spiral, mat('glow', 0xff8a1f));
     add(spiral, mat('glow', 0xffe14a)).rotation.y = Math.PI;
@@ -172,7 +172,7 @@ export class NextPieces {
             [0.18, 0.17],
             [0, 0.19],
           ],
-          32,
+          this.seg(32),
         ).translate(0, tubeH - 0.04, 0),
       ),
       mat('toy', body),
@@ -224,14 +224,14 @@ export class NextPieces {
               [0.305, 0.8],
               [0.21, 0.8],
             ],
-            32,
+            this.seg(32),
           ),
         ),
       ),
       mat('gold', 0xf2b640),
     );
     put(pitch, this.geo('cannon-knob', () => new SphereGeometry(0.1, 14, 10).translate(-0.37, 0, 0)), mat('toy', PIECE_COLORS.cannon));
-    put(pitch, this.geo('cannon-bore', () => along(lathe([[0, -0.05], [0.205, -0.05], [0.205, 0.79]], 24))), mat('dark', 0x1c1626));
+    put(pitch, this.geo('cannon-bore', () => along(lathe([[0, -0.05], [0.205, -0.05], [0.205, 0.79]], this.seg(24)))), mat('dark', 0x1c1626));
     const ring = (a: number, r: number, t: number): BufferGeometry => new TorusGeometry(r, t, 10, 32).rotateY(Math.PI / 2).translate(a, 0, 0);
     put(pitch, this.geo('cannon-muzzle', () => ring(0.8, 0.31, 0.04)), mat('toy', PIECE_COLORS.cannon));
     put(pitch, this.geo('cannon-band', () => ring(0.12, 0.322, 0.035)), mat('toy', PIECE_COLORS.cannon));
@@ -257,7 +257,7 @@ export class NextPieces {
     const R = TRAMPOLINE_RADIUS;
     const top = TRAMPOLINE_PAD;
     const frameY = top - 0.05;
-    add(this.geo('tramp-frame', () => new TorusGeometry(R + 0.04, 0.085, 14, 48).rotateX(Math.PI / 2).translate(0, frameY, 0)), mat('toy', body));
+    add(this.geo('tramp-frame', () => new TorusGeometry(R + 0.04, 0.085, 12, this.seg(48)).rotateX(Math.PI / 2).translate(0, frameY, 0)), mat('toy', body));
     add(
       this.geo('tramp-pad', () =>
         lathe(
@@ -269,21 +269,21 @@ export class NextPieces {
             [R - 0.02, top - 0.1],
             [0, top - 0.1],
           ],
-          48,
+          this.seg(48),
         ),
       ),
       mat('fabric', 0x2f4bd0),
     );
     add(this.geo('tramp-hub', () => new CylinderGeometry(0.18, 0.22, 0.1, 16).translate(0, PLATE_TOP + 0.05, 0)), mat('gold', COLORS.ring));
     const springGeo = this.geo('tramp-spring', () => {
-      const n = 48;
+      const n = 24;
       const c: Vector3[] = [];
       const h = frameY - 0.06 - PLATE_TOP;
       for (let k = 0; k <= n; k++) {
         const a = (k / n) * 4 * Math.PI * 2;
         c.push(new Vector3(Math.cos(a) * 0.06, (k / n) * h, Math.sin(a) * 0.06));
       }
-      return new TubeGeometry(new CatmullRomCurve3(c), 120, 0.024, 6, false);
+      return new TubeGeometry(new CatmullRomCurve3(c), this.rich ? 48 : 32, 0.024, 5, false);
     });
     const springMat = mat('gold', 0xdfe6f5);
     for (let i = 0; i < 8; i++) {
@@ -311,7 +311,7 @@ export class NextPieces {
   /** Catcher: a funnel with a rounded rim lip and a dark throat, plus the out-trough. */
   private addCatcher(add: AddFn, mat: MatFn, body: number, troughMat: Material): void {
     add(this.geo('catcher-troughs', () => roundTroughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), troughMat);
-    add(this.geo('catcher-funnel', () => funnelGeometry()), mat('toy', 0xffffff, { vc: true }));
+    add(this.geo('catcher-funnel', () => funnelGeometry(this.seg(40))), mat('toy', 0xffffff, { vc: true }));
     add(this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.03, 0.05, 12, 40).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH + 0.005, 0)), mat('toy', lighten(body, 0.45)));
   }
 
@@ -336,7 +336,7 @@ export class NextPieces {
             [0.26, 0.88],
             [0, 0.88],
           ],
-          28,
+          this.seg(28),
         ),
       ),
       mat('toy', body),
@@ -352,6 +352,11 @@ export class NextPieces {
     flag.rotation.y = -a + Math.PI / 2;
     // Spawn marker: a little ring where the marble starts.
     add(this.geo('start-ring', () => new TorusGeometry(0.225, 0.025, 10, 32).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, LEVEL_HEIGHT + 0.02, 0);
+  }
+
+  /** Radial segments: full on medium/high, about two thirds on low. */
+  private seg(n: number): number {
+    return this.rich ? n : Math.round(n * 0.65);
   }
 
   private geo(key: string, make: () => BufferGeometry): BufferGeometry {
@@ -426,7 +431,7 @@ function goalPlate(): BufferGeometry {
 }
 
 /** Cup under the goal's hole: pinkish at the lip, dark in the bottom. */
-function goalCup(): BufferGeometry {
+function goalCup(segs: number): BufferGeometry {
   const d = GOAL_CUP_DEPTH;
   const g = lathe(
     [
@@ -435,13 +440,13 @@ function goalCup(): BufferGeometry {
       [0.34, PLATE_TOP - d * 0.55],
       [GOAL_HOLE + 0.01, PLATE_TOP],
     ],
-    32,
+    segs,
   );
   return tintLathe(g, [0x1d0a14, 0x2e0f1f, 0x5a1d38, 0x8a3052]);
 }
 
 /** Funnel shell, open as a wedge toward side 0 (lathe angle 120°), with an inner gradient. */
-function funnelGeometry(): BufferGeometry {
+function funnelGeometry(segs: number): BufferGeometry {
   const R = CATCHER_RADIUS;
   const m = CATCHER_MOUTH;
   const pts: Array<[number, number]> = [];
@@ -458,7 +463,7 @@ function funnelGeometry(): BufferGeometry {
   cols.push(0xe8ff9a, 0xcbe86a, PIECE_COLORS.catcher, PIECE_COLORS.catcher, darken(PIECE_COLORS.catcher, 0.15));
   const half = (30 * Math.PI) / 180;
   const centre = (2 * Math.PI) / 3;
-  return tintLathe(lathe(pts, 40, centre + half, Math.PI * 2 - 2 * half), cols);
+  return tintLathe(lathe(pts, segs, centre + half, Math.PI * 2 - 2 * half), cols);
 }
 
 /** Swallow-tail pennant, standing in the xy plane. */

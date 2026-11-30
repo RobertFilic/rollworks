@@ -263,7 +263,7 @@ export class NextBoardMesh implements BoardView {
           placed(g, p.x, p.z);
         } else {
           let g = hillCache.get(hgt);
-          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 28 : 40).toNonIndexed()));
+          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 22 : quality === 'medium' ? 28 : 34).toNonIndexed()));
           placed(g, p.x, p.z);
         }
       }
