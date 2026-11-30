@@ -29,13 +29,14 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LEVEL_HEIGHT } from '../core/constants';
 import { corner, hexDistance, hexKey, hexToWorld, rotToYaw } from '../core/hex';
-import type { Hex, Placement, TerrainTile, Vec3 } from '../core/types';
+import type { Bell, Hex, Placement, TerrainTile, Vec3 } from '../core/types';
 import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
 import { DROP_MS, dropPose, POP_MS, popScale, ripplePose, RIPPLE_DELAY_MS, RIPPLE_MS, springTurn, type Pose } from '../build/buildFx';
 import { reducedMotion } from '../build/motion';
 import { AimView } from './aimView';
+import { BellsView, type BellPlacement } from './bells';
 import { MachineRig, type MachinePulse } from './machines';
 import { Particles } from './particles';
 import { MotionTrail } from './motionTrail';
@@ -128,6 +129,8 @@ export class GameScene {
   readonly particles = new Particles();
   /** Streak behind the marble in slow motion ('next' look). */
   readonly motionTrail = new MotionTrail();
+  /** Melody bells (World 3). Empty unless setBells was called for this board. */
+  private readonly bellsView = new BellsView();
   private vignette = 0;
   private vignetteEl: HTMLDivElement | null = null;
   private readonly aim = new AimView();
@@ -196,7 +199,7 @@ export class GameScene {
     this.marble.group.name = 'marble';
     this.particles.points.name = 'particles';
     this.aim.group.name = 'aim';
-    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh);
+    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh, this.bellsView.group);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
     const outer = new Shape();
@@ -313,6 +316,7 @@ export class GameScene {
 
   /** Pieces and the marble are drawn differently per look and tier; rebuild their views when that changes. */
   private refreshStyle(): void {
+    this.bellsView.setStyle(this.look, this.quality);
     this.marble.setStyle(this.look, this.quality, this.env);
     if (!this.factory.setStyle(this.look, this.quality, this.env)) return;
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
@@ -437,6 +441,7 @@ export class GameScene {
     this.marble.clearConfetti();
     this.particles.clear();
     this.aim.clear();
+    this.bellsView.clear();
     this.fitShadow(boardRadius);
     this.iso.setBoardRadius(boardRadius * Math.sqrt(3));
     if (this.next) this.iso.setTight(boardRadius);
@@ -586,6 +591,7 @@ export class GameScene {
       this.scenery?.update(this.timeS);
     }
     this.boardMesh.update(this.timeS);
+    this.bellsView.update(dtS * fxScale);
     const next = this.next;
     const calm = reducedMotion();
     const list = this.list;
@@ -681,6 +687,32 @@ export class GameScene {
   /** The lift with this id is carrying the marble (spirals spin fast) or not (idle). */
   setLiftBusy(pieceId: string | null, busy: boolean): void {
     if (pieceId !== null) this.entries.get(pieceId)?.rig?.setBusy(busy);
+  }
+
+  /**
+   * Hang melody bells over their hexes (call after setBoard, when a level opens). `melody` = bell
+   * indices of the tune (numbers 1, 2, 3 ... are drawn on them). `rimY` = world height of each bell's
+   * rim (see `bellRimHeights` in src/levels); left out, each bell hangs above what stands there now.
+   * `setBells(undefined)` removes them. Switching boards clears them too.
+   */
+  setBells(bells: readonly Bell[] | undefined, melody?: readonly number[], rimY?: readonly number[]): void {
+    const placements: BellPlacement[] = (bells ?? []).map((b, i) => {
+      const groundY = this.groundY(b);
+      let top = groundY;
+      for (const p of this.lastAll) if (p.q === b.q && p.r === b.r) top = Math.max(top, (p.level + pieceDef(p.type).height) * LEVEL_HEIGHT);
+      return { groundY, rimY: rimY?.[i] ?? top + 0.55 };
+    });
+    this.bellsView.set(bells, melody, placements);
+  }
+
+  /** A 'bell' SimEvent played: swing and flash bell `index` (and tick it if it is the next note of the tune). */
+  ringBell(index: number): void {
+    this.bellsView.ring(index);
+  }
+
+  /** Run stopped or restarted: bells still, ticks cleared. */
+  resetBells(): void {
+    this.bellsView.reset();
   }
 
   /** Calm every machine (lifts stop spinning fast). Call when a run ends or is cancelled. */
@@ -816,6 +848,7 @@ export class GameScene {
     this.motionTrail.dispose();
     this.vignetteEl?.remove();
     this.aim.dispose();
+    this.bellsView.dispose();
     this.post?.dispose();
     this.disposeIsland();
     this.sky?.dispose();
