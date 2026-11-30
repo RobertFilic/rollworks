@@ -101,6 +101,7 @@ export class GameScene {
   private readonly pmrem: PMREMGenerator;
   private readonly sun: DirectionalLight;
   private readonly rockHeights = new Map<string, number>();
+  private lastAll: readonly Placement[] = [];
   private timeS = 0;
   private look: Look = 'classic';
   private quality: Quality = 'medium';
@@ -188,6 +189,8 @@ export class GameScene {
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
+    // Ground materials (water, hills) and piece materials depend on the tier in the next look.
+    if (this.next) this.rebuildBoard();
     this.applyQuality();
   }
 
@@ -195,7 +198,10 @@ export class GameScene {
   setMood(m: Mood): void {
     if (m === this.mood) return;
     this.mood = m;
-    if (this.look === 'next') this.applyMood();
+    if (this.look === 'next') {
+      this.applyMood();
+      this.rebuildBoard(); // the ground palette follows the mood (the Valley's pale blue tile)
+    }
   }
 
   private get next(): boolean {
@@ -237,6 +243,18 @@ export class GameScene {
     this.iso.setTight(next ? this.boardRadius : null);
     this.rebuildBoard();
     this.invalidateMaterials();
+  }
+
+  /** Pieces and the marble are drawn differently per look and tier; rebuild their views when that changes. */
+  private refreshStyle(): void {
+    this.marble.setStyle(this.look, this.quality, this.env);
+    if (!this.factory.setStyle(this.look, this.quality, this.env)) return;
+    for (const e of this.entries.values()) this.pieces.remove(e.view.group);
+    this.entries.clear();
+    for (const g of this.ghosts.values()) this.scene.remove(g.group);
+    this.ghosts.clear();
+    this.activeGhost = null;
+    this.syncPieces(this.lastAll);
   }
 
   private applyMood(): void {
@@ -296,6 +314,7 @@ export class GameScene {
       this.post = null;
       this.renderer.info.autoReset = true;
     }
+    this.refreshStyle();
     this.resize();
   }
 
@@ -336,7 +355,7 @@ export class GameScene {
   private rebuildBoard(): void {
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
-    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain) : new BoardMesh(this.boardRadius, this.terrain);
+    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
     this.scene.add(this.boardMesh.group);
     for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
   }
@@ -356,6 +375,7 @@ export class GameScene {
 
   /** Make the 3D pieces match `all`. Reuses unchanged views; removed ones are detached. */
   syncPieces(all: readonly Placement[]): void {
+    this.lastAll = all;
     const seen = new Set<string>();
     for (const p of all) {
       seen.add(p.id);

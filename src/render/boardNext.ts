@@ -5,7 +5,6 @@
  * too. AO costs nothing at runtime, so it is on in every quality tier.
  */
 import {
-  BackSide,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -19,12 +18,15 @@ import {
   ShapeGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { corner, hexesInRadius, hexKey, hexToWorld } from '../core/hex';
-import { WATER_LEVEL } from '../core/constants';
-import type { Hex, TerrainTile } from '../core/types';
+import { corner, hexesInRadius, hexKey, hexToWorld, neighbor } from '../core/hex';
+import type { Hex, Side, TerrainTile } from '../core/types';
 import { COLORS } from './palette';
 import { hexPrism } from './hexShape';
-import { rockTop, TILE_TOP, waterTexture } from './boardMesh';
+import type { Mood } from './mood';
+import type { Quality } from './settings';
+import { hillGeometry, pitGeometry, wallGeometry } from './terrainNext';
+import { lowWaterMaterial, richWaterMaterial, waterGeometry, type RichWater, type WaterHex } from './waterNext';
+import { TILE_TOP, waterTexture } from './boardMesh';
 
 /** What the scene needs from a ground mesh (classic BoardMesh and this one both fit). */
 export interface BoardView {
@@ -36,6 +38,16 @@ export interface BoardView {
 }
 
 const TILE_RADIUS = 0.95;
+/** Surface of the water: just under the tile tops so pools read as sunken, with the waves around it. */
+const WATER_Y = TILE_TOP - 0.01;
+
+/**
+ * Ground tile colours per mood. The Valley's warm light turns the pale blue tile grey-lavender
+ * (it kills the blue channel), so that world gets a clearly bluer, more saturated blue.
+ */
+export function tilePalette(mood: Mood): readonly number[] {
+  return mood === 'valley' ? [COLORS.tiles[0], 0x9fcbff, COLORS.tiles[2]] : COLORS.tiles;
+}
 const TILE_DEPTH = 0.2;
 const INNER = 0.8;
 const BEVEL_DROP = 0.04;
@@ -90,9 +102,11 @@ export class NextBoardMesh implements BoardView {
   private readonly ranges = new Map<string, [number, number]>();
   private readonly waterMap: CanvasTexture | null;
   private readonly waterMat: MeshStandardMaterial | null = null;
+  private rich: RichWater | null = null;
   private readonly unitPrism = hexPrism(1, 0, 1);
 
-  constructor(radius: number, terrain: readonly TerrainTile[] = []) {
+  constructor(radius: number, terrain: readonly TerrainTile[] = [], mood: Mood = 'meadow', quality: Quality = 'medium') {
+    const tiles = tilePalette(mood);
     const hexes = hexesInRadius(radius);
     const kinds = new Map<string, TerrainTile>();
     const rocks: Rock[] = [];
@@ -145,7 +159,7 @@ export class NextBoardMesh implements BoardView {
       const start = pos.length / 3;
       const solid = !t || t.kind === 'rock';
       if (!t) {
-        tileCol.setHex(COLORS.tiles[(((h.q - h.r) % 3) + 3) % 3]!);
+        tileCol.setHex(tiles[(((h.q - h.r) % 3) + 3) % 3]!);
         const inner = ring(p.x, p.z, INNER, TILE_TOP);
         const outer = ring(p.x, p.z, TILE_RADIUS, TILE_TOP - BEVEL_DROP);
         const low = ring(p.x, p.z, TILE_RADIUS, TILE_TOP - TILE_DEPTH);
@@ -215,40 +229,52 @@ export class NextBoardMesh implements BoardView {
     this.geos.push(this.groundGeo, hlGeo, this.unitPrism);
     this.mats.push(groundMat, this.highlightMat);
 
-    // --- terrain: hills, walls, water beds merged into one mesh; water and pits one each ---
-    const solids: BufferGeometry[] = [];
-    const waters: BufferGeometry[] = [];
+    // --- terrain: hills + walls (one mesh), water beds (one mesh), water surface and pits ---
+    const beds: BufferGeometry[] = [];
+    const shapes: BufferGeometry[] = [];
+    const waterHexes: WaterHex[] = [];
     const pits: BufferGeometry[] = [];
-    const slab = (x: number, z: number, y0: number, h: number, r: number, hex: number): void => {
-      solids.push(this.bakedSlab(x, z, y0, h, r, hex));
-    };
+    const hillCache = new Map<number, BufferGeometry>();
+    const wallCache = new Map<number, BufferGeometry>();
     let pitProto: BufferGeometry | null = null;
+    const placed = (g: BufferGeometry, x: number, z: number): void => {
+      const c = g.clone();
+      c.translate(x, 0, z);
+      shapes.push(c);
+    };
     for (const t of terrain) {
       if (!this.ranges.has(hexKey(t))) continue;
       const p = hexToWorld(t);
       if (t.kind === 'water') {
-        slab(p.x, p.z, TILE_TOP - 0.4, 0.12, 0.97, COLORS.waterBed);
-        const w = this.unitPrism.clone();
-        w.scale(TILE_RADIUS, WATER_LEVEL - (TILE_TOP - 0.28), TILE_RADIUS);
-        w.translate(p.x, TILE_TOP - 0.28, p.z);
-        waters.push(w);
+        beds.push(this.bakedSlab(p.x, p.z, TILE_TOP - 0.4, 0.12, 1.0, COLORS.waterBed));
+        const land: boolean[] = [];
+        for (let i = 0; i < 6; i++) land.push(kinds.get(hexKey(neighbor(t, i as Side)))?.kind !== 'water');
+        waterHexes.push({ x: p.x, z: p.z, land });
       } else if (t.kind === 'void') {
         pitProto ??= pitGeometry();
         const g = pitProto.clone();
         g.translate(p.x, 0, p.z);
-        g.deleteAttribute('uv');
         pits.push(g);
       } else {
         const hgt = Math.max(1, t.height ?? 1);
-        if (t.style === 'wall') this.wall(slab, p.x, p.z, hgt);
-        else this.hill(slab, p.x, p.z, hgt);
+        if (t.style === 'wall') {
+          let g = wallCache.get(hgt);
+          if (!g) wallCache.set(hgt, (g = wallGeometry(hgt)));
+          placed(g, p.x, p.z);
+        } else {
+          let g = hillCache.get(hgt);
+          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 28 : 40).toNonIndexed()));
+          placed(g, p.x, p.z);
+        }
       }
     }
     pitProto?.dispose();
-    if (solids.length) {
-      const g = mergeGeometries(solids, false);
-      solids.forEach((s) => s.dispose());
-      const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    for (const g of hillCache.values()) g.dispose();
+    for (const g of wallCache.values()) g.dispose();
+    if (shapes.length) {
+      const g = mergeGeometries(shapes, false);
+      shapes.forEach((q) => q.dispose());
+      const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.6 });
       const mesh = new Mesh(g, m);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -256,21 +282,23 @@ export class NextBoardMesh implements BoardView {
       this.geos.push(g);
       this.mats.push(m);
     }
-    this.waterMap = waters.length ? waterTexture() : null;
-    if (waters.length) {
-      const g = mergeGeometries(waters, false);
-      waters.forEach((s) => s.dispose());
-      this.waterMat = new MeshStandardMaterial({
-        color: 0x2b96ff, // a touch deeper than classic: tone mapping and the warm light pale it
-        map: this.waterMap,
-        // Rougher than classic: a sharp sun glint on water blows out to white (and blooms) in this look.
-        roughness: 0.55,
-        metalness: 0,
-        envMapIntensity: 0.3,
-        transparent: true,
-        opacity: 0.86,
-        depthWrite: false,
-      });
+    if (beds.length) {
+      const g = mergeGeometries(beds, false);
+      beds.forEach((q) => q.dispose());
+      const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+      this.group.add(new Mesh(g, m));
+      this.geos.push(g);
+      this.mats.push(m);
+    }
+    this.waterMap = waterHexes.length && quality === 'low' ? waterTexture() : null;
+    if (waterHexes.length) {
+      const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 2 : 5);
+      if (quality === 'low') {
+        this.waterMat = lowWaterMaterial(this.waterMap);
+      } else {
+        this.rich = richWaterMaterial();
+        this.waterMat = this.rich.material;
+      }
       const mesh = new Mesh(g, this.waterMat);
       mesh.renderOrder = 1;
       this.group.add(mesh);
@@ -279,8 +307,8 @@ export class NextBoardMesh implements BoardView {
     }
     if (pits.length) {
       const g = mergeGeometries(pits, false);
-      pits.forEach((s) => s.dispose());
-      const m = new MeshBasicMaterial({ vertexColors: true, side: BackSide });
+      pits.forEach((q) => q.dispose());
+      const m = new MeshBasicMaterial({ vertexColors: true });
       this.group.add(new Mesh(g, m));
       this.geos.push(g);
       this.mats.push(m);
@@ -307,36 +335,14 @@ export class NextBoardMesh implements BoardView {
     return g;
   }
 
-  private hill(slab: (x: number, z: number, y0: number, h: number, r: number, hex: number) => void, x: number, z: number, h: number): void {
-    const top = rockTop(h);
-    const bottom = TILE_TOP - 0.3;
-    const capH = 0.07;
-    const body = top - capH - bottom;
-    const layers = h + 1;
-    for (let k = 0; k < layers; k++) {
-      const c = (k % 2 === 0 ? COLORS.rockEarth : COLORS.rockStone)[(k >> 1) % 2]!;
-      slab(x, z, bottom + (body * k) / layers, body / layers + 0.001, TILE_RADIUS - 0.01 * (k % 2), c);
-    }
-    slab(x, z, top - capH, capH, TILE_RADIUS + 0.005, COLORS.rockGrass);
-  }
-
-  private wall(slab: (x: number, z: number, y0: number, h: number, r: number, hex: number) => void, x: number, z: number, h: number): void {
-    const top = rockTop(h);
-    const bottom = TILE_TOP - 0.3;
-    slab(x, z, bottom, top - bottom - 0.04, TILE_RADIUS - 0.07, 0x7d6a60);
-    for (let k = 0; k < h; k++) {
-      const y0 = k === 0 ? bottom : rockTop(k);
-      const y1 = k === h - 1 ? top - 0.05 : rockTop(k + 1);
-      slab(x, z, y0 + 0.02, y1 - y0 - 0.03, TILE_RADIUS - 0.015, COLORS.wallBrick[k % 2]!);
-    }
-    slab(x, z, top - 0.05, 0.05, TILE_RADIUS + 0.005, COLORS.wallTop);
-  }
-
   update(timeS: number): void {
+    if (this.rich) {
+      this.rich.time.value = timeS;
+      return;
+    }
     const m = this.waterMap;
     if (!m) return;
     m.offset.set(timeS * 0.05, timeS * 0.03);
-    if (this.waterMat) this.waterMat.opacity = 0.84 + 0.04 * Math.sin(timeS * 1.6);
   }
 
   /** Hide (or restore) the ground under a hex, e.g. so the goal cup can sit in a hole. */
@@ -368,20 +374,4 @@ export class NextBoardMesh implements BoardView {
     for (const m of this.mats) m.dispose();
     this.waterMap?.dispose();
   }
-}
-
-/** A deep hex shaft seen from above: far walls and floor, fading to dark (vertex colours). */
-function pitGeometry(): BufferGeometry {
-  const g = hexPrism(0.99, -1.3, 1.3 + TILE_TOP);
-  const pos = g.getAttribute('position');
-  const colors: number[] = [];
-  const a = new Color(COLORS.voidTop);
-  const b = new Color(COLORS.voidBottom);
-  const c = new Color();
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(a).lerp(b, Math.min(1, Math.max(0, (TILE_TOP - pos.getY(i)) / 1.1)));
-    colors.push(c.r, c.g, c.b);
-  }
-  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  return g;
 }

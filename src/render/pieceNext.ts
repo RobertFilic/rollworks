@@ -1,0 +1,474 @@
+/**
+ * Piece meshes for the 'next' look: soft-edged plates, rounded troughs, toy-plastic materials and
+ * redesigned machines (cannon, lift, catcher, trampoline, start tower, goal cup).
+ *
+ * Same local frame and the same PathDef-following troughs as the classic builder, so the marble
+ * rides exactly where the simulation says. Geometry and materials are cached per type for the
+ * current quality tier and shared by every piece; `dispose()` frees them (the factory rebuilds a
+ * NextPieces when the tier changes).
+ */
+import {
+  BufferGeometry,
+  CatmullRomCurve3,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  Group,
+  Material,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  Shape,
+  ShapeGeometry,
+  SphereGeometry,
+  TorusGeometry,
+  TubeGeometry,
+  Vector3,
+  type Texture,
+} from 'three';
+import { LEVEL_HEIGHT, MARBLE_RADIUS } from '../core/constants';
+import { sideAngle } from '../core/hex';
+import type { PathDef, PieceType } from '../core/types';
+import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, TRAMPOLINE_PAD, TRAMPOLINE_RADIUS, pieceDef } from '../track/pieces';
+import { COLORS, PIECE_COLORS } from './palette';
+import { PLATE_BOTTOM, PLATE_DEPTH, PLATE_RADIUS, PLATE_TOP, type PieceVariant, type PieceView } from './pieceCommon';
+import { bevelPlate, lathe, pillarCollar, pillarFoot, pillarShaft, tintLathe } from './shapesNext';
+import type { Quality } from './settings';
+import { roundTroughGeometry } from './troughNext';
+
+const GOAL_HOLE = 0.46;
+const GOAL_BOTTOM = -0.34;
+const PILLAR_R = 0.13;
+
+type Finish = 'toy' | 'gold' | 'wood' | 'glass' | 'fabric' | 'glow' | 'dark';
+type AddFn = (geo: BufferGeometry, m: Material, x?: number, y?: number, z?: number) => Mesh;
+type MatFn = (finish: Finish, color: number, opts?: { vc?: boolean; front?: boolean }) => Material;
+
+const lighten = (hex: number, t: number): number => new Color(hex).lerp(new Color(0xffffff), t).getHex();
+const darken = (hex: number, t: number): number => new Color(hex).lerp(new Color(0x101018), t).getHex();
+
+export class NextPieces {
+  private readonly geos = new Map<string, BufferGeometry>();
+  private readonly mats = new Map<string, Material>();
+  private readonly rich: boolean;
+
+  constructor(
+    readonly quality: Quality,
+    private readonly env: Texture | null,
+  ) {
+    this.rich = quality !== 'low';
+  }
+
+  create(type: PieceType, variant: PieceVariant = 'solid'): PieceView {
+    const group = new Group();
+    const solid = variant === 'solid';
+    const add: AddFn = (geo, m, x = 0, y = 0, z = 0) => {
+      const mesh = new Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = solid;
+      mesh.receiveShadow = solid;
+      group.add(mesh);
+      return mesh;
+    };
+    const mat: MatFn = (finish, color, opts) => this.material(finish, color, variant, opts);
+    const body = PIECE_COLORS[type];
+    const troughColor = lighten(body, 0.3);
+    const plateMat = mat('toy', body, { front: true });
+    const troughMat = mat('toy', troughColor, { vc: true, front: true });
+    const def = pieceDef(type);
+
+    if (type === 'goal') {
+      add(this.geo('goal-plate', () => goalPlate()), plateMat);
+      add(this.geo('goal-cup', () => goalCup()), mat('toy', 0xffffff, { vc: true }));
+      add(this.geo('goal-rim', () => new TorusGeometry(GOAL_HOLE + 0.045, 0.05, 12, 40).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, PLATE_TOP + 0.015, 0);
+    } else {
+      add(this.geo('plate', () => bevelPlate(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH)), plateMat);
+      if (type === 'trampoline') this.addTrampoline(add, mat, body);
+      else if (type === 'lift') this.addLift(add, mat, def.paths[0]!, troughMat, body);
+      else {
+        def.paths.forEach((path, i) => {
+          add(this.geo(`${type}-trough-${i}`, () => roundTroughGeometry(path.points, PLATE_TOP)), troughMat);
+        });
+      }
+      if (type === 'start') this.addTower(add, mat, body);
+      if (type === 'cannon') this.addCannon(group, mat, solid);
+      if (type === 'catcher') this.addCatcher(add, mat, body, troughMat);
+    }
+
+    // Pillar: shaft + rounded collar under the plate + a little foot on the ground.
+    const pillar = new Group();
+    pillar.position.y = PLATE_BOTTOM;
+    pillar.visible = false;
+    const pm = mat('toy', COLORS.pillar);
+    const shaft = new Mesh(this.geo('pillar-shaft', () => pillarShaft(PILLAR_R)), pm);
+    const collar = new Mesh(this.geo('pillar-collar', () => pillarCollar(PILLAR_R)), pm);
+    const foot = new Mesh(this.geo('pillar-foot', () => pillarFoot(PILLAR_R)), pm);
+    for (const m of [shaft, collar, foot]) {
+      m.castShadow = solid;
+      pillar.add(m);
+    }
+    group.add(pillar);
+
+    return {
+      group,
+      setSupport(length: number) {
+        pillar.visible = length > 0.02;
+        shaft.scale.y = Math.max(length, 0.001);
+        foot.position.y = -length;
+      },
+    };
+  }
+
+  /** Lift: in-trough, glass tube with a bright spiral, a cap, and a shelf out at the top. */
+  private addLift(add: AddFn, mat: MatFn, path: PathDef, troughMat: Material, body: number): void {
+    const pts = path.points;
+    const centred = (i: number): boolean => Math.abs(pts[i]!.x) < 1e-6 && Math.abs(pts[i]!.z) < 1e-6;
+    let i0 = 0;
+    while (!centred(i0)) i0++;
+    let i1 = pts.length - 1;
+    while (centred(i1 - 1)) i1--;
+    const top = LIFT_RISE * LEVEL_HEIGHT;
+    const tubeH = top + 0.45;
+    add(this.geo('lift-in', () => roundTroughGeometry(pts.slice(0, i0 + 1), PLATE_TOP)), troughMat);
+    add(this.geo('lift-out', () => roundTroughGeometry(pts.slice(i1), top - 0.3)), troughMat);
+    add(
+      this.geo('lift-hub', () =>
+        lathe(
+          [
+            [0, 0],
+            [0.5, 0],
+            [0.53, 0.03],
+            [0.51, 0.1],
+            [0.45, 0.14],
+            [0, 0.14],
+          ],
+          32,
+        ).translate(0, PLATE_TOP, 0),
+      ),
+      mat('toy', body),
+    );
+    add(this.geo('lift-glass', () => new CylinderGeometry(0.4, 0.4, tubeH, 32, 1, true).translate(0, tubeH / 2 - 0.02, 0)), mat('glass', COLORS.glass));
+    const spiral = this.geo('lift-spiral', () => {
+      const turns = 3;
+      const n = 64;
+      const c: Vector3[] = [];
+      for (let k = 0; k <= n; k++) {
+        const a = (k / n) * turns * Math.PI * 2;
+        c.push(new Vector3(Math.cos(a) * 0.29, 0.1 + (top + 0.1) * (k / n), Math.sin(a) * 0.29));
+      }
+      return new TubeGeometry(new CatmullRomCurve3(c), 200, 0.05, 8, false);
+    });
+    add(spiral, mat('glow', 0xff8a1f));
+    add(spiral, mat('glow', 0xffe14a)).rotation.y = Math.PI;
+    add(
+      this.geo('lift-cap', () =>
+        lathe(
+          [
+            [0.44, 0],
+            [0.46, 0.03],
+            [0.44, 0.07],
+            [0.34, 0.12],
+            [0.18, 0.17],
+            [0, 0.19],
+          ],
+          32,
+        ).translate(0, tubeH - 0.04, 0),
+      ),
+      mat('toy', body),
+    );
+    add(this.geo('lift-capring', () => new TorusGeometry(0.42, 0.04, 10, 32).rotateX(Math.PI / 2).translate(0, tubeH - 0.03, 0)), mat('gold', COLORS.ring));
+    add(this.geo('lift-knob', () => new SphereGeometry(0.07, 14, 10).translate(0, tubeH + 0.17, 0)), mat('gold', COLORS.ring));
+  }
+
+  /**
+   * Cannon: a chunky brass barrel tilted to the real launch angle with a dark bore and bright
+   * muzzle ring, on an axle between two big wooden wheels. Points toward side 0.
+   */
+  private addCannon(group: Group, mat: MatFn, shadow: boolean): void {
+    const path = pieceDef('cannon').paths[0]!;
+    const v = path.launch ?? { x: 1, y: 1, z: 0 };
+    const elevation = Math.atan2(v.y, Math.hypot(v.x, v.z));
+    const yaw = new Group();
+    yaw.rotation.y = -sideAngle(0);
+    const pitch = new Group();
+    pitch.position.set(0, CANNON_MUZZLE + MARBLE_RADIUS, 0);
+    pitch.rotation.z = elevation;
+    pitch.scale.setScalar(1.45);
+    yaw.add(pitch);
+    group.add(yaw);
+    const put = (parent: Group, geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0): Mesh => {
+      const mesh = new Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = mesh.receiveShadow = shadow;
+      parent.add(mesh);
+      return mesh;
+    };
+    const along = (g: BufferGeometry): BufferGeometry => g.rotateZ(-Math.PI / 2);
+    put(
+      pitch,
+      this.geo('cannon-barrel', () =>
+        along(
+          lathe(
+            [
+              [0, -0.31],
+              [0.13, -0.3],
+              [0.25, -0.25],
+              [0.31, -0.17],
+              [0.32, -0.08],
+              [0.315, 0.0],
+              [0.3, 0.35],
+              [0.275, 0.64],
+              [0.31, 0.7],
+              [0.335, 0.78],
+              [0.305, 0.8],
+              [0.21, 0.8],
+            ],
+            32,
+          ),
+        ),
+      ),
+      mat('gold', 0xf2b640),
+    );
+    put(pitch, this.geo('cannon-knob', () => new SphereGeometry(0.1, 14, 10).translate(-0.37, 0, 0)), mat('toy', PIECE_COLORS.cannon));
+    put(pitch, this.geo('cannon-bore', () => along(lathe([[0, -0.05], [0.205, -0.05], [0.205, 0.79]], 24))), mat('dark', 0x1c1626));
+    const ring = (a: number, r: number, t: number): BufferGeometry => new TorusGeometry(r, t, 10, 32).rotateY(Math.PI / 2).translate(a, 0, 0);
+    put(pitch, this.geo('cannon-muzzle', () => ring(0.8, 0.31, 0.04)), mat('toy', PIECE_COLORS.cannon));
+    put(pitch, this.geo('cannon-band', () => ring(0.12, 0.322, 0.035)), mat('toy', PIECE_COLORS.cannon));
+    
+    // Axle and wheels (in the yaw frame, so they stay level).
+    const wy = 0.34;
+    put(yaw, this.geo('cannon-axle', () => new CylinderGeometry(0.06, 0.06, 1.3, 10).rotateX(Math.PI / 2)), mat('wood', 0x7a4a28), 0, wy, 0);
+    for (const s of [-1, 1]) {
+      put(yaw, this.geo('cannon-wheel', () => new CylinderGeometry(0.38, 0.38, 0.2, 24).rotateX(Math.PI / 2)), mat('wood', 0xd89a5a), 0, wy, s * 0.6);
+      put(yaw, this.geo('cannon-tyre', () => new TorusGeometry(0.38, 0.035, 8, 28)), mat('dark', 0x4a2e1c), 0, wy, s * 0.6);
+      put(yaw, this.geo('cannon-hub', () => new CylinderGeometry(0.13, 0.13, 0.26, 14).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, wy, s * 0.6);
+    }
+    // A little pile of cannonballs in front of it: says "cannon" even when the barrel is seen end-on.
+    const ball = this.geo('cannon-ball', () => new SphereGeometry(0.1, 16, 12));
+    const ballMat = mat('toy', 0x2a2c3c);
+    put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.1, -0.11);
+    put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.1, 0.11);
+    put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.27, 0);
+  }
+
+  /** Trampoline: fabric pad with a sturdy rim, little springs and the bold arrow toward side 0. */
+  private addTrampoline(add: AddFn, mat: MatFn, body: number): void {
+    const R = TRAMPOLINE_RADIUS;
+    const top = TRAMPOLINE_PAD;
+    const frameY = top - 0.05;
+    add(this.geo('tramp-frame', () => new TorusGeometry(R + 0.04, 0.085, 14, 48).rotateX(Math.PI / 2).translate(0, frameY, 0)), mat('toy', body));
+    add(
+      this.geo('tramp-pad', () =>
+        lathe(
+          [
+            [0, top],
+            [R - 0.08, top],
+            [R - 0.02, top - 0.012],
+            [R + 0.0, top - 0.05],
+            [R - 0.02, top - 0.1],
+            [0, top - 0.1],
+          ],
+          48,
+        ),
+      ),
+      mat('fabric', 0x2f4bd0),
+    );
+    add(this.geo('tramp-hub', () => new CylinderGeometry(0.18, 0.22, 0.1, 16).translate(0, PLATE_TOP + 0.05, 0)), mat('gold', COLORS.ring));
+    const springGeo = this.geo('tramp-spring', () => {
+      const n = 48;
+      const c: Vector3[] = [];
+      const h = frameY - 0.06 - PLATE_TOP;
+      for (let k = 0; k <= n; k++) {
+        const a = (k / n) * 4 * Math.PI * 2;
+        c.push(new Vector3(Math.cos(a) * 0.06, (k / n) * h, Math.sin(a) * 0.06));
+      }
+      return new TubeGeometry(new CatmullRomCurve3(c), 120, 0.024, 6, false);
+    });
+    const springMat = mat('gold', 0xdfe6f5);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      add(springGeo, springMat, Math.cos(a) * (R - 0.02), PLATE_TOP, Math.sin(a) * (R - 0.02));
+    }
+    const arrow = (grow: number): Shape => {
+      const s = new Shape();
+      const g = grow;
+      s.moveTo(-0.5 - g, -0.14 - g);
+      s.lineTo(0.08, -0.14 - g);
+      s.lineTo(0.08, -0.36 - g);
+      s.lineTo(0.58 + g * 1.6, 0);
+      s.lineTo(0.08, 0.36 + g);
+      s.lineTo(0.08, 0.14 + g);
+      s.lineTo(-0.5 - g, 0.14 + g);
+      s.closePath();
+      return s;
+    };
+    const lay = (s: Shape, y: number): BufferGeometry => new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(-sideAngle(0)).translate(0, y, 0);
+    add(this.geo('tramp-arrow-outline', () => lay(arrow(0.045), top + 0.006)), mat('dark', 0x16205e));
+    add(this.geo('tramp-arrow', () => lay(arrow(0), top + 0.014)), mat('glow', COLORS.trampolineArrow));
+  }
+
+  /** Catcher: a funnel with a rounded rim lip and a dark throat, plus the out-trough. */
+  private addCatcher(add: AddFn, mat: MatFn, body: number, troughMat: Material): void {
+    add(this.geo('catcher-troughs', () => roundTroughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), troughMat);
+    add(this.geo('catcher-funnel', () => funnelGeometry()), mat('toy', 0xffffff, { vc: true }));
+    add(this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.03, 0.05, 12, 40).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH + 0.005, 0)), mat('toy', lighten(body, 0.45)));
+  }
+
+  /** Start: a little round tower with a roof and a flag, behind the exit so it never hides the ramp. */
+  private addTower(add: AddFn, mat: MatFn, body: number): void {
+    const a = sideAngle(0) + Math.PI;
+    const px = Math.cos(a) * 0.62;
+    const pz = Math.sin(a) * 0.62;
+    const y0 = PLATE_TOP;
+    add(
+      this.geo('tower-body', () =>
+        lathe(
+          [
+            [0, 0],
+            [0.27, 0],
+            [0.28, 0.03],
+            [0.24, 0.09],
+            [0.215, 0.16],
+            [0.215, 0.72],
+            [0.27, 0.78],
+            [0.29, 0.84],
+            [0.26, 0.88],
+            [0, 0.88],
+          ],
+          28,
+        ),
+      ),
+      mat('toy', body),
+      px,
+      y0,
+      pz,
+    );
+    add(this.geo('tower-band', () => new TorusGeometry(0.225, 0.025, 8, 28).rotateX(Math.PI / 2).translate(0, 0.45, 0)), mat('toy', lighten(body, 0.5)), px, y0, pz);
+    add(this.geo('tower-door', () => new SphereGeometry(0.075, 12, 10).scale(1, 1.5, 0.5).translate(0.21, 0.14, 0)), mat('dark', 0x2a2438), px, y0, pz).rotation.y = -a + Math.PI;
+    add(this.geo('tower-roof', () => new ConeGeometry(0.33, 0.34, 20).translate(0, 0.17, 0)), mat('toy', 0xff5a4f), px, y0 + 0.86, pz);
+    add(this.geo('tower-pole', () => new CylinderGeometry(0.018, 0.018, 0.4, 8).translate(0, 0.2, 0)), mat('gold', 0xffffff), px, y0 + 1.16, pz);
+    const flag = add(this.geo('tower-flag', () => flagGeometry()), mat('toy', COLORS.flag), px, y0 + 1.3, pz);
+    flag.rotation.y = -a + Math.PI / 2;
+    // Spawn marker: a little ring where the marble starts.
+    add(this.geo('start-ring', () => new TorusGeometry(0.225, 0.025, 10, 32).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, LEVEL_HEIGHT + 0.02, 0);
+  }
+
+  private geo(key: string, make: () => BufferGeometry): BufferGeometry {
+    let g = this.geos.get(key);
+    if (!g) {
+      g = make();
+      this.geos.set(key, g);
+    }
+    return g;
+  }
+
+  private material(finish: Finish, color: number, variant: PieceVariant, opts?: { vc?: boolean; front?: boolean }): Material {
+    const id = `${finish}|${color}|${variant}|${opts?.vc ? 1 : 0}|${opts?.front ? 1 : 0}`;
+    let m = this.mats.get(id);
+    if (m) return m;
+    const c = variant === 'bad' ? COLORS.ghostBad : color;
+    const common = { color: c, vertexColors: opts?.vc ?? false, envMap: this.env, ...(opts?.front && variant === 'solid' ? {} : { side: DoubleSide }) };
+    let blend = variant !== 'solid';
+    switch (finish) {
+      case 'toy':
+        m = this.rich
+          ? new MeshPhysicalMaterial({ ...common, roughness: 0.34, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.14, envMapIntensity: 0.3 })
+          : new MeshStandardMaterial({ ...common, roughness: 0.45, metalness: 0, envMapIntensity: 0.25 });
+        break;
+      case 'gold':
+        m = new MeshStandardMaterial({ ...common, roughness: 0.3, metalness: 0.7, envMapIntensity: 0.8 });
+        break;
+      case 'wood':
+        m = new MeshStandardMaterial({ ...common, roughness: 0.7, metalness: 0, envMapIntensity: 0.3 });
+        break;
+      case 'dark':
+        m = new MeshStandardMaterial({ ...common, roughness: 0.9, metalness: 0, envMapIntensity: 0.1 });
+        break;
+      case 'glow':
+        m = new MeshStandardMaterial({ ...common, roughness: 0.5, metalness: 0, emissive: c, emissiveIntensity: 0.55, envMapIntensity: 0.2 });
+        break;
+      case 'fabric':
+        m = this.rich
+          ? new MeshPhysicalMaterial({ ...common, roughness: 0.78, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: new Color(0xa9bcff), envMapIntensity: 0.25 })
+          : new MeshStandardMaterial({ ...common, roughness: 0.75, metalness: 0, envMapIntensity: 0.25 });
+        break;
+      case 'glass':
+        m = this.rich
+          ? new MeshPhysicalMaterial({ ...common, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.8 })
+          : new MeshStandardMaterial({ ...common, roughness: 0.1, metalness: 0, envMapIntensity: 0.6 });
+        m.transparent = true;
+        m.opacity = variant === 'solid' ? 0.34 : 0.2;
+        m.depthWrite = false;
+        blend = false;
+        break;
+    }
+    if (blend) {
+      m.transparent = true;
+      m.opacity = variant === 'bad' ? 0.55 : 0.6;
+      m.depthWrite = false;
+    }
+    this.mats.set(id, m);
+    return m;
+  }
+
+  dispose(): void {
+    for (const g of this.geos.values()) g.dispose();
+    for (const m of this.mats.values()) m.dispose();
+    this.geos.clear();
+    this.mats.clear();
+  }
+}
+
+/** Goal plate: soft-edged hex with the round opening, reaching down through the ground tile. */
+function goalPlate(): BufferGeometry {
+  return bevelPlate(PLATE_RADIUS, GOAL_BOTTOM, PLATE_TOP - GOAL_BOTTOM, GOAL_HOLE);
+}
+
+/** Cup under the goal's hole: pinkish at the lip, dark in the bottom. */
+function goalCup(): BufferGeometry {
+  const d = GOAL_CUP_DEPTH;
+  const g = lathe(
+    [
+      [0, PLATE_TOP - d - 0.04],
+      [0.18, PLATE_TOP - d - 0.035],
+      [0.34, PLATE_TOP - d * 0.55],
+      [GOAL_HOLE + 0.01, PLATE_TOP],
+    ],
+    32,
+  );
+  return tintLathe(g, [0x1d0a14, 0x2e0f1f, 0x5a1d38, 0x8a3052]);
+}
+
+/** Funnel shell, open as a wedge toward side 0 (lathe angle 120°), with an inner gradient. */
+function funnelGeometry(): BufferGeometry {
+  const R = CATCHER_RADIUS;
+  const m = CATCHER_MOUTH;
+  const pts: Array<[number, number]> = [];
+  const cols: number[] = [];
+  pts.push([0.0, 0.07]);
+  cols.push(0x1d3a06);
+  const N = 6;
+  for (let k = 0; k <= N; k++) {
+    const t = k / N;
+    pts.push([0.14 + (R - 0.14) * t, 0.1 + (m - 0.1) * Math.pow(t, 1.6)]);
+    cols.push(new Color(0x2f5a0c).lerp(new Color(0xd5f27a), Math.pow(t, 0.8)).getHex());
+  }
+  pts.push([R + 0.03, m + 0.02], [R + 0.05, m - 0.015], [R + 0.03, m - 0.06], [0.42, PLATE_TOP + 0.08], [0.3, PLATE_TOP]);
+  cols.push(0xe8ff9a, 0xcbe86a, PIECE_COLORS.catcher, PIECE_COLORS.catcher, darken(PIECE_COLORS.catcher, 0.15));
+  const half = (30 * Math.PI) / 180;
+  const centre = (2 * Math.PI) / 3;
+  return tintLathe(lathe(pts, 40, centre + half, Math.PI * 2 - 2 * half), cols);
+}
+
+/** Swallow-tail pennant, standing in the xy plane. */
+function flagGeometry(): BufferGeometry {
+  const s = new Shape();
+  s.moveTo(0, 0);
+  s.lineTo(0.42, 0.04);
+  s.lineTo(0.34, 0.14);
+  s.lineTo(0.42, 0.24);
+  s.lineTo(0, 0.28);
+  s.closePath();
+  return new ShapeGeometry(s);
+}

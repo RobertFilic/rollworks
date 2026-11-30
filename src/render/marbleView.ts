@@ -18,6 +18,8 @@ import {
 } from 'three';
 import { MARBLE_RADIUS, SIM_MAX_TICKS } from '../core/constants';
 import { COLORS } from './palette';
+import { buildNextMarble, type NextMarble } from './marbleNext';
+import type { Look, Quality } from './settings';
 
 function stripedTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -60,6 +62,9 @@ export class MarbleView {
   readonly group = new Group();
   readonly marble: Mesh;
   private readonly marbleMat: MeshStandardMaterial;
+  private readonly classicGeo: SphereGeometry;
+  private nextMarble: NextMarble | null = null;
+  private nextQuality: Quality | null = null;
   private readonly tex: Texture | null;
   private readonly dot: Texture | null;
 
@@ -93,7 +98,8 @@ export class MarbleView {
       envMap,
       envMapIntensity: 1.1,
     });
-    this.marble = new Mesh(new SphereGeometry(MARBLE_RADIUS, 24, 16), this.marbleMat);
+    this.classicGeo = new SphereGeometry(MARBLE_RADIUS, 24, 16);
+    this.marble = new Mesh(this.classicGeo, this.marbleMat);
     this.marble.castShadow = true;
     this.marble.visible = false;
 
@@ -129,6 +135,27 @@ export class MarbleView {
     this.confetti.visible = false;
 
     this.group.add(this.marble, this.trail, this.confetti);
+  }
+
+  /** Classic keeps the original striped marble; 'next' swaps in the glass one (per tier). */
+  setStyle(look: Look, quality: Quality, env: Texture | null): void {
+    const want = look === 'next' ? quality : null;
+    if (want === this.nextQuality) return;
+    if (this.nextMarble) {
+      if (this.nextMarble.core) this.marble.remove(this.nextMarble.core);
+      this.nextMarble.dispose();
+      this.nextMarble = null;
+    }
+    this.nextQuality = want;
+    if (!want) {
+      this.marble.geometry = this.classicGeo;
+      this.marble.material = this.marbleMat;
+      return;
+    }
+    this.nextMarble = buildNextMarble(want, env);
+    this.marble.geometry = this.nextMarble.geometry;
+    this.marble.material = this.nextMarble.material;
+    if (this.nextMarble.core) this.marble.add(this.nextMarble.core);
   }
 
   private rand(): number {
@@ -225,7 +252,8 @@ export class MarbleView {
   }
 
   dispose(): void {
-    this.marble.geometry.dispose();
+    this.nextMarble?.dispose();
+    this.classicGeo.dispose();
     this.marbleMat.dispose();
     this.tex?.dispose();
     this.dot?.dispose();

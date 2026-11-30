@@ -614,3 +614,133 @@ describe('new look: moods, post tiers, island, tight camera fit', () => {
     expect(fitTight({ width: 390, height: 844, insets: { top: 150, bottom: 240 }, hexRadius: 4, azimuth: az, extraHeight: 1.5 }).elevation).toBeGreaterThan(ELEVATION);
   });
 });
+
+describe('new look: pieces, terrain, water, marble (scope 2)', () => {
+  const near = (a: number, b: number, e = 1e-4) => Math.abs(a - b) < e;
+
+  it('rounded trough keeps the floor exactly on the path and the same channel width', async () => {
+    const { roundTroughGeometry, troughProfile } = await import('../src/render/troughNext');
+    const { TROUGH } = await import('../src/render/trough');
+    const { pieceDef } = await import('../src/track/pieces');
+    const prof = troughProfile();
+    // Lowest point of the channel is at the path (u = 0, v = 0); inner wall meets the rim at innerHalf.
+    expect(prof.some((p) => near(p.u, 0) && near(p.v, 0) && !p.bottom)).toBe(true);
+    expect(Math.max(...prof.filter((p) => !p.bottom).map((p) => Math.abs(p.u)))).toBeCloseTo(TROUGH.outerHalf, 6);
+    for (const type of ['straight', 'curve', 'drop', 'start', 'goal'] as const) {
+      for (const path of pieceDef(type).paths) {
+        const g = roundTroughGeometry(path.points, -0.04);
+        const pos = g.getAttribute('position');
+        // Every path point has a floor vertex on it.
+        for (const p of path.points.filter((_, i) => i % 8 === 0)) {
+          let found = false;
+          for (let i = 0; i < pos.count && !found; i++) {
+            found = near(pos.getX(i), p.x) && near(pos.getY(i), p.y) && near(pos.getZ(i), p.z);
+          }
+          expect(found, `${type} floor on path`).toBe(true);
+        }
+        expect(g.getAttribute('color').count).toBe(pos.count);
+        g.dispose();
+      }
+    }
+  });
+
+  it('hills are rounded with the grass top at rockTop; walls are blocks with a flat cap at rockTop', async () => {
+    const { hillGeometry, wallGeometry } = await import('../src/render/terrainNext');
+    const { rockTop, TILE_TOP } = await import('../src/render/boardMesh');
+    for (const h of [1, 2, 3]) {
+      const hill = hillGeometry(h);
+      hill.computeBoundingBox();
+      // Pieces sit at rockTop: the dome may rise only a hair above it, and no more than the plate hides.
+      expect(hill.boundingBox!.max.y).toBeGreaterThanOrEqual(rockTop(h));
+      expect(hill.boundingBox!.max.y).toBeLessThan(rockTop(h) + 0.05);
+      expect(hill.boundingBox!.min.y).toBeLessThan(TILE_TOP);
+      const wall = wallGeometry(h);
+      wall.computeBoundingBox();
+      expect(wall.boundingBox!.max.y).toBeCloseTo(rockTop(h), 5);
+      // One course per level: more levels, more blocks.
+      if (h > 1) expect(wall.getAttribute('position').count).toBeGreaterThan(wallGeometry(h - 1).getAttribute('position').count);
+      // A wall is a different object from a hill: flat shaded blocks (not indexed) vs smooth indexed mound.
+      expect(wall.getIndex()).toBeNull();
+      expect(hill.getIndex()).not.toBeNull();
+    }
+  });
+
+  it('water discs tile a hex exactly and carry shore data', async () => {
+    const { hexDisc, waterGeometry, WATER_R } = await import('../src/render/waterNext');
+    for (const n of [2, 5]) {
+      const d = hexDisc(WATER_R, n);
+      expect(d.idx.length / 3).toBe(6 * n * n);
+      let area = 0;
+      for (let i = 0; i < d.idx.length; i += 3) {
+        const [a, b, c] = [d.idx[i]!, d.idx[i + 1]!, d.idx[i + 2]!];
+        const cross = (d.xz[b * 2]! - d.xz[a * 2]!) * (d.xz[c * 2 + 1]! - d.xz[a * 2 + 1]!) - (d.xz[b * 2 + 1]! - d.xz[a * 2 + 1]!) * (d.xz[c * 2]! - d.xz[a * 2]!);
+        expect(cross).toBeLessThan(0); // all wound to face up
+        area += Math.abs(cross) / 2;
+      }
+      expect(area).toBeCloseTo(((3 * Math.sqrt(3)) / 2) * WATER_R * WATER_R, 5);
+    }
+    const g = waterGeometry([{ x: 1, z: 2, land: [true, false, false, false, false, true] }], -0.1, 3);
+    for (const name of ['position', 'normal', 'color', 'aLocal', 'aLandA', 'aLandB']) expect(g.getAttribute(name)).toBeDefined();
+    expect(g.getAttribute('position').count).toBe(g.getAttribute('aLocal').count);
+    g.dispose();
+  });
+
+  it('the Valley gets a bluer pale-blue tile than the Meadow', async () => {
+    const { tilePalette } = await import('../src/render/boardNext');
+    const blueness = (c: number) => (c & 0xff) - ((c >> 16) & 0xff);
+    expect(blueness(tilePalette('valley')[1]!)).toBeGreaterThan(blueness(tilePalette('meadow')[1]!));
+    expect(tilePalette('valley')[0]).toBe(tilePalette('meadow')[0]);
+  });
+
+  it('piece materials follow the tier: clearcoat plastic on medium/high, none on low; glass lift tube stays transparent', async () => {
+    const { NextPieces } = await import('../src/render/pieceNext');
+    const { PieceMeshFactory } = await import('../src/render/pieceMesh');
+    const types = ['start', 'goal', 'straight', 'curve', 'drop', 'lift', 'cannon', 'catcher', 'trampoline'] as const;
+    for (const q of ['low', 'medium', 'high'] as const) {
+      const np = new NextPieces(q, null);
+      for (const t of types) {
+        const a = np.create(t);
+        const b = np.create(t);
+        // Geometry and materials are cached and shared between views of the same type.
+        const ma = a.group.children.find((c) => (c as { geometry?: unknown }).geometry) as import('three').Mesh;
+        const mb = b.group.children.find((c) => (c as { geometry?: unknown }).geometry) as import('three').Mesh;
+        expect(ma.geometry).toBe(mb.geometry);
+        expect(ma.material).toBe(mb.material);
+        a.setSupport(1.2);
+        const mats = new Set<unknown>();
+        a.group.traverse((o) => {
+          const m = (o as import('three').Mesh).material;
+          if (m) mats.add(m);
+        });
+        for (const m of mats as Set<import('three').MeshPhysicalMaterial>) {
+          expect(m.transmission ?? 0).toBe(0); // pieces never use transmission
+          if (q === 'low') expect(m.isMeshPhysicalMaterial).toBeFalsy();
+        }
+        if (q !== 'low') expect([...mats].some((m) => (m as import('three').MeshPhysicalMaterial).clearcoat > 0.5)).toBe(true);
+      }
+      np.dispose();
+    }
+    const f = new PieceMeshFactory();
+    expect(f.setStyle('classic', 'high', null)).toBe(false);
+    expect(f.setStyle('next', 'high', null)).toBe(true);
+    expect(f.setStyle('next', 'high', null)).toBe(false);
+    expect(f.setStyle('next', 'low', null)).toBe(true);
+    expect(f.setStyle('classic', 'low', null)).toBe(true);
+    f.dispose();
+  });
+
+  it('glass marble: transmission and IOR 1.5 with a swirl core on medium/high; reflective sphere without transmission on low', async () => {
+    const { buildNextMarble } = await import('../src/render/marbleNext');
+    const hi = buildNextMarble('high', null);
+    const m = hi.material as import('three').MeshPhysicalMaterial;
+    expect(m.transmission).toBe(1);
+    expect(m.ior).toBe(1.5);
+    expect(hi.core).not.toBeNull();
+    hi.dispose();
+    const lo = buildNextMarble('low', null);
+    expect((lo.material as import('three').MeshPhysicalMaterial).transmission ?? 0).toBe(0);
+    expect((lo.material as import('three').MeshPhysicalMaterial).isMeshPhysicalMaterial).toBeFalsy();
+    expect(lo.core).toBeNull();
+    lo.dispose();
+  });
+});

@@ -26,8 +26,9 @@ import {
   TubeGeometry,
   Vector3,
   Vector2,
+  type Texture,
 } from 'three';
-import { HEX_SIZE, MARBLE_RADIUS } from '../core/constants';
+import { MARBLE_RADIUS } from '../core/constants';
 import { CANNON_MUZZLE, CATCHER_MOUTH, CATCHER_RADIUS, GOAL_CUP_DEPTH, LIFT_RISE, TRAMPOLINE_PAD, TRAMPOLINE_RADIUS, pieceDef } from '../track/pieces';
 import type { PieceType } from '../core/types';
 import { sideAngle } from '../core/hex';
@@ -35,27 +36,16 @@ import { LEVEL_HEIGHT } from '../core/constants';
 import { COLORS, PIECE_COLORS } from './palette';
 import type { PathDef } from '../core/types';
 import { hexPrism } from './hexShape';
+import { PLATE_BOTTOM, PLATE_DEPTH, PLATE_RADIUS, PLATE_TOP, type PieceVariant, type PieceView } from './pieceCommon';
 import { troughGeometry } from './trough';
+import { NextPieces } from './pieceNext';
+import type { Look, Quality } from './settings';
 
-/** How a piece view is drawn. */
-export type PieceVariant = 'solid' | 'ghost' | 'bad';
-
-/** Top of the base plate, local y. Plate occupies [PLATE_TOP - PLATE_DEPTH, PLATE_TOP]. */
-export const PLATE_TOP = -0.04;
-const PLATE_DEPTH = 0.06;
-export const PLATE_BOTTOM = PLATE_TOP - PLATE_DEPTH;
-const PLATE_RADIUS = 0.92 * HEX_SIZE;
+export { PLATE_BOTTOM, PLATE_TOP, type PieceVariant, type PieceView };
 const PILLAR_RADIUS = 0.13;
 const GOAL_HOLE = 0.46;
 /** Goal pedestal reaches down through the ground tile. */
 const GOAL_BOTTOM = -0.34;
-
-/** A built piece: add `group` to the scene, call `setSupport` for pieces above ground. */
-export interface PieceView {
-  readonly group: Group;
-  /** Make a pillar reach down `length` world units under the base plate (0 hides it). */
-  setSupport(length: number): void;
-}
 
 type AddFn = (geo: BufferGeometry, m: Material, x?: number, y?: number, z?: number) => Mesh;
 
@@ -82,7 +72,23 @@ export class PieceMeshFactory {
     this.pillarGeo.translate(0, -0.5, 0);
   }
 
+  private next: NextPieces | null = null;
+
+  /**
+   * Choose how pieces are drawn. Returns true when the style changed, i.e. every existing view
+   * is stale and the caller must rebuild them (their geometry and materials are freed here).
+   */
+  setStyle(look: Look, quality: Quality, env: Texture | null): boolean {
+    const want = look === 'next' ? quality : null;
+    const have = this.next ? this.next.quality : null;
+    if (want === have) return false;
+    this.next?.dispose();
+    this.next = want ? new NextPieces(want, env) : null;
+    return true;
+  }
+
   create(type: PieceType, variant: PieceVariant = 'solid'): PieceView {
+    if (this.next) return this.next.create(type, variant);
     const group = new Group();
     const mat = (k: MatKey) => this.material(type, k, variant);
     const castShadow = variant === 'solid';
@@ -319,6 +325,8 @@ export class PieceMeshFactory {
     this.flagGeo.dispose();
     this.poleGeo.dispose();
     this.ringGeo.dispose();
+    this.next?.dispose();
+    this.next = null;
   }
 }
 
