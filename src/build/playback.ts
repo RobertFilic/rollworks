@@ -4,7 +4,7 @@
  * renderer to interpolate between. Allocation-free once running.
  */
 import { SIM_DT, SIM_MAX_TICKS } from '../core/constants';
-import type { Layout, MarbleState, MissReason, SimOutcome } from '../core/types';
+import type { Layout, MarbleState, MissReason, SimEvent, SimOutcome } from '../core/types';
 import { Simulation } from '../track/sim';
 
 /** The slice of Simulation the playback needs (lets tests inject a fake). */
@@ -12,6 +12,8 @@ export interface SimLike {
   readonly state: MarbleState;
   readonly outcome: SimOutcome;
   readonly missReason: MissReason | null;
+  /** Every event so far, in order (optional: fakes may omit it). */
+  readonly eventsSoFar?: readonly SimEvent[];
   step(): void;
 }
 
@@ -29,6 +31,7 @@ export class Playback {
   private readonly sim: SimLike;
   private acc = 0;
   private tick = 0;
+  private eventCursor = 0;
 
   /** Marble position one step ago and now (world units). */
   readonly prev = { x: 0, y: 0, z: 0 };
@@ -56,6 +59,13 @@ export class Playback {
 
   get running(): boolean {
     return this.sim.outcome === 'running';
+  }
+
+  /** The next simulation event nobody has read yet, or null. Allocation-free. */
+  nextEvent(): SimEvent | null {
+    const list = this.sim.eventsSoFar;
+    if (!list || this.eventCursor >= list.length) return null;
+    return list[this.eventCursor++]!;
   }
 
   /** Blend factor between prev and cur for the current frame, 0..1. */

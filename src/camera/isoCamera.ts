@@ -2,7 +2,7 @@
  * Isometric-style orthographic camera. Fixed elevation, rotates around the
  * board centre in 60° steps with a short eased animation. No free orbit.
  */
-import { OrthographicCamera } from 'three';
+import { OrthographicCamera, Vector3 } from 'three';
 import { corner, hexDistance, hexesInRadius, hexToWorld } from '../core/hex';
 
 export const ELEVATION = (35 * Math.PI) / 180;
@@ -149,6 +149,12 @@ export class IsoCamera {
   /** Hex radius when the tight fit is on ('next' look), else null. */
   private tightHex: number | null = null;
   private elevation = ELEVATION;
+  /** Run view (follow-cam, win orbit, shake). All zero / one = the plain build view. */
+  private focus = new Vector3();
+  private extraAzimuth = 0;
+  private shakeX = 0;
+  private shakeY = 0;
+  private readonly tmp = new Vector3();
 
   constructor(boardRadius: number, initialAzimuth = Math.PI / 6 + Math.PI / 2) {
     this.boardRadius = boardRadius + 1;
@@ -180,6 +186,23 @@ export class IsoCamera {
     this.elapsed = Math.min(this.elapsed + dtMs, ROTATE_MS);
     const t = ease(this.elapsed / ROTATE_MS);
     this.azimuth = this.from + (this.to - this.from) * t;
+    this.place();
+  }
+
+  /**
+   * Run view: look at (fx, fy, fz) instead of the board centre, zoom in by `zoom`, add `orbit`
+   * radians to the azimuth and shift the picture by a screen-space shake. (0, 0, 0, 1, 0, 0, 0) is
+   * the build view and leaves the camera exactly as before.
+   */
+  setView(fx: number, fy: number, fz: number, zoom: number, orbit: number, shakeX: number, shakeY: number): void {
+    this.focus.set(fx, fy, fz);
+    this.extraAzimuth = orbit;
+    this.shakeX = shakeX;
+    this.shakeY = shakeY;
+    if (this.camera.zoom !== zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
+    }
     this.place();
   }
 
@@ -223,9 +246,18 @@ export class IsoCamera {
   private place(): void {
     const c = this.camera;
     const ce = Math.cos(this.elevation);
-    c.position.set(Math.sin(this.azimuth) * ce * DISTANCE, Math.sin(this.elevation) * DISTANCE, Math.cos(this.azimuth) * ce * DISTANCE);
-    c.lookAt(0, 0, 0);
+    const az = this.azimuth + this.extraAzimuth;
+    const f = this.focus;
+    c.position.set(f.x + Math.sin(az) * ce * DISTANCE, f.y + Math.sin(this.elevation) * DISTANCE, f.z + Math.cos(az) * ce * DISTANCE);
+    c.lookAt(f.x, f.y, f.z);
     c.updateMatrixWorld();
+    if (this.shakeX !== 0 || this.shakeY !== 0) {
+      // Slide the whole camera sideways in screen space (the view direction stays put).
+      const e = c.matrixWorld.elements;
+      this.tmp.set(e[0]! * this.shakeX + e[4]! * this.shakeY, e[1]! * this.shakeX + e[5]! * this.shakeY, e[2]! * this.shakeX + e[6]! * this.shakeY);
+      c.position.add(this.tmp);
+      c.updateMatrixWorld();
+    }
   }
 
   /** Last size passed to resize (for tests / debugging). */

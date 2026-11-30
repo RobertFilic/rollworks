@@ -17,10 +17,13 @@ import {
   SRGBColorSpace,
   Texture,
   Vector3,
+  type Camera,
 } from 'three';
 import { MARBLE_RADIUS, SIM_MAX_TICKS } from '../core/constants';
 import { COLORS } from './palette';
 import { buildNextMarble, type NextMarble } from './marbleNext';
+import { MarbleEyes, type Expression } from './marbleEyes';
+import type { Particles } from './particles';
 import type { Look, Quality } from './settings';
 
 function stripedTexture(): CanvasTexture | null {
@@ -80,6 +83,21 @@ const GRAVITY = 7;
 export class MarbleView {
   readonly group = new Group();
   readonly marble: Mesh;
+  /** Holds the marble: world position and the landing squash (the marble inside it rolls). */
+  private readonly rig = new Group();
+  private eyes: MarbleEyes | null = null;
+  private particles: Particles | null = null;
+  private camera: Camera | null = null;
+  private squashAmp = 0;
+  private squashT = 99;
+  private baseY = 0;
+  private sparkleDist = 0;
+  private sparkleEvery = 0.28;
+  private velX = 0;
+  private velY = 0;
+  private velZ = 0;
+  private posX = 0;
+  private posZ = 0;
   private readonly marbleMat: MeshStandardMaterial;
   private readonly classicGeo: SphereGeometry;
   private nextMarble: NextMarble | null = null;
@@ -161,7 +179,8 @@ export class MarbleView {
     this.blob = new Mesh(new PlaneGeometry(MARBLE_RADIUS * 3.4, MARBLE_RADIUS * 3.4).rotateX(-Math.PI / 2), this.blobMat);
     this.blob.visible = false;
     this.blob.renderOrder = 2;
-    this.group.add(this.marble, this.blob, this.trail, this.confetti);
+    this.rig.add(this.marble);
+    this.group.add(this.rig, this.blob, this.trail, this.confetti);
   }
 
   /** Classic keeps the original striped marble; 'next' swaps in the glass one (per tier). */
@@ -177,6 +196,15 @@ export class MarbleView {
       this.nextMarble = null;
     }
     this.nextQuality = want;
+    if (want && !this.eyes) {
+      this.eyes = new MarbleEyes();
+      this.group.add(this.eyes.group);
+    } else if (!want && this.eyes) {
+      this.group.remove(this.eyes.group);
+      this.eyes.dispose();
+      this.eyes = null;
+    }
+    this.sparkleEvery = want === 'low' ? 0.5 : 0.28;
     if (!want) {
       this.marble.geometry = this.classicGeo;
       this.marble.material = this.marbleMat;
@@ -190,6 +218,27 @@ export class MarbleView {
     this.marble.scale.setScalar(VISUAL_SCALE);
   }
 
+  /** Give the marble the shared particles and the camera its eyes face (next look only draws them). */
+  attach(particles: Particles, camera: Camera): void {
+    this.particles = particles;
+    this.camera = camera;
+  }
+
+  setExpression(e: Expression): void {
+    this.eyes?.setExpression(e);
+  }
+
+  get expression(): Expression {
+    return this.eyes?.expression ?? 'normal';
+  }
+
+  /** Landing squash: strength 0..1 (squashes the sphere flat, then it wobbles back). */
+  squash(strength: number): void {
+    if (!this.nextQuality) return;
+    this.squashAmp = 0.26 * strength;
+    this.squashT = 0;
+  }
+
   private rand(): number {
     // Tiny LCG: cosmetic randomness only, but reproducible.
     this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
@@ -200,6 +249,9 @@ export class MarbleView {
   setMarble(x: number, y: number, z: number): void {
     this.marble.visible = true;
     if (this.hasLast) {
+      this.velX = x - this.last.x;
+      this.velY = y - this.last.y;
+      this.velZ = z - this.last.z;
       const dx = x - this.last.x;
       const dz = z - this.last.z;
       const dist = Math.hypot(dx, dz);
@@ -214,8 +266,12 @@ export class MarbleView {
     this.hasLast = true;
     // The bigger visual marble is lifted so it still rests on the path (no clipping into the floor).
     const lift = this.nextQuality ? MARBLE_RADIUS * (VISUAL_SCALE - 1) : 0;
-    this.marble.position.set(x, y + lift, z);
+    this.baseY = y + lift;
+    this.posX = x;
+    this.posZ = z;
+    this.rig.position.set(x, this.baseY, z);
     if (this.nextQuality) {
+      this.eyes?.setVisible(true);
       this.blob.visible = true;
       this.blob.position.set(x, y - MARBLE_RADIUS + 0.012, z);
     }
@@ -225,6 +281,11 @@ export class MarbleView {
     this.marble.visible = false;
     this.blob.visible = false;
     this.hasLast = false;
+    this.eyes?.setVisible(false);
+    this.eyes?.setExpression('normal');
+    this.squashT = 99;
+    this.rig.scale.setScalar(1);
+    this.sparkleDist = 0;
   }
 
   /** Show the dotted trail from `count` xyz triples in `src`. */
@@ -271,6 +332,7 @@ export class MarbleView {
 
   /** Advance confetti by `dt` seconds. */
   update(dt: number): void {
+    this.updateNext(dt);
     if (!this.confActive) return;
     let alive = 0;
     for (let i = 0; i < CONFETTI; i++) {
@@ -290,7 +352,42 @@ export class MarbleView {
     if (alive === 0) this.clearConfetti();
   }
 
+  /** Squash, eyes and sparkle trail (next look, while the marble is shown). */
+  private updateNext(dt: number): void {
+    if (!this.nextQuality || !this.marble.visible) return;
+    const r = MARBLE_RADIUS * VISUAL_SCALE;
+    if (this.squashT < 1) {
+      this.squashT += dt;
+      const t = this.squashT;
+      const s = this.squashAmp * Math.exp(-t * 11) * Math.cos(t * 26);
+      if (t > 0.5) this.squashT = 99;
+      const sy = 1 - s;
+      const sxz = 1 + s * 0.55;
+      this.rig.scale.set(sxz, sy, sxz);
+      // Keep the bottom of the sphere where it was.
+      this.rig.position.y = this.baseY - (1 - sy) * r;
+    } else if (this.rig.scale.y !== 1) {
+      this.rig.scale.setScalar(1);
+      this.rig.position.y = this.baseY;
+    }
+    const d = Math.hypot(this.velX, this.velY, this.velZ);
+    if (this.eyes && this.camera) {
+      if (d > 1e-5) this.eyes.look((this.velX / d) * 1.5, (this.velY / d) * 1.5, (this.velZ / d) * 1.5, this.camera);
+      this.eyes.update(dt, this.posX, this.baseY, this.posZ, this.camera);
+    }
+    // Sparkle trail: a spark every so often while moving.
+    if (this.particles && d > 0) {
+      this.sparkleDist += d;
+      if (this.sparkleDist >= this.sparkleEvery) {
+        this.sparkleDist = 0;
+        this.particles.sparkle(this.posX, this.baseY, this.posZ);
+      }
+    }
+    this.velX = this.velY = this.velZ = 0;
+  }
+
   dispose(): void {
+    this.eyes?.dispose();
     this.nextMarble?.dispose();
     this.blob.geometry.dispose();
     this.blobMat.dispose();
