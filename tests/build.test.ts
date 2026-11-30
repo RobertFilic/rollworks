@@ -14,7 +14,7 @@ import { hexToWorld, neighbor } from '../src/core/hex';
 import { aimFor } from '../src/build/aimPreview';
 import { DROP_MS, dropPose, POP_MS, popScale, springTurn } from '../src/build/buildFx';
 import { EventFx, fxFor } from '../src/build/eventFx';
-import { FOLLOW_ZOOM, RunCamera, Shake, SlowMo } from '../src/camera/runCamera';
+import { FOLLOW_ZOOM, PUSH_ZOOM, RunCamera, Shake, SLOW_IN_S, SLOW_OUT_S, SLOW_PROFILE, SlowMo, slowHoldSim } from '../src/camera/runCamera';
 import { simulate } from '../src/track/sim';
 import { CATCHER_MOUTH } from '../src/track/pieces';
 import { SIM_DT } from '../src/core/constants';
@@ -705,6 +705,94 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     g.dispose();
   });
 
+  it('Gerstner waves are a world-space function: a seam between two water hexes is invisible', async () => {
+    const { waterGeometry, waterSample, shoreCalm, GERSTNER, WATER_R } = await import('../src/render/waterNext');
+    const A = hexToWorld({ q: 0, r: 0 });
+    const B = hexToWorld({ q: 1, r: 0 });
+    const land = [true, true, true, true, true, true];
+    const gA = waterGeometry([{ x: A.x, z: A.z, land: land.map((_, i) => i !== 0 && i !== 3) }, { x: B.x, z: B.z, land: land.map((_, i) => i !== 0 && i !== 3) }], -0.1, 5);
+    const pos = gA.getAttribute('position');
+    const shore = gA.getAttribute('aShore');
+    const n = pos.count / 2;
+    // Vertices of tile A and tile B that sit at the same world point.
+    let shared = 0;
+    for (let i = 0; i < n; i++) {
+      for (let j = n; j < 2 * n; j++) {
+        if (Math.hypot(pos.getX(i) - pos.getX(j), pos.getZ(i) - pos.getZ(j)) > 1e-5) continue;
+        shared++;
+        expect(shore.getX(i)).toBeCloseTo(shore.getX(j), 5);
+        for (const t of [0, 1.7, 9.3]) {
+          const a = waterSample(pos.getX(i), pos.getZ(i), t, shoreCalm(shore.getX(i)));
+          const b = waterSample(pos.getX(j), pos.getZ(j), t, shoreCalm(shore.getX(j)));
+          for (const k of ['dx', 'dy', 'dz', 'nx', 'ny', 'nz'] as const) expect(a[k]).toBeCloseTo(b[k], 5);
+        }
+      }
+    }
+    expect(shared).toBeGreaterThanOrEqual(6); // the whole shared edge: 5 segments, 6 vertices
+    // The same world point seen from either tile's local frame gives the same height and normal.
+    const w = { x: (A.x + B.x) / 2 + 0.013, z: (A.z + B.z) / 2 - 0.021 };
+    for (const t of [0.4, 3.1]) {
+      const fromA = waterSample(A.x + (w.x - A.x), A.z + (w.z - A.z), t, 1);
+      const fromB = waterSample(B.x + (w.x - B.x), B.z + (w.z - B.z), t, 1);
+      expect(fromA.dy).toBeCloseTo(fromB.dy, 9);
+      expect(fromA.nx).toBeCloseTo(fromB.nx, 9);
+      expect(fromA.nz).toBeCloseTo(fromB.nz, 9);
+    }
+    gA.dispose();
+    expect(WATER_R).toBe(1);
+    // Four waves from four different directions; tiny, so tiles still read flat; unit normals.
+    expect(GERSTNER.length).toBe(4);
+    expect(new Set(GERSTNER.map((g) => g.dx.toFixed(2))).size).toBe(4);
+    const amp = GERSTNER.reduce((s2, g) => s2 + g.a, 0);
+    expect(amp).toBeLessThan(0.05);
+    let maxY = 0;
+    let minNy = 1;
+    for (let x = -3; x < 3; x += 0.37) {
+      for (let z = -3; z < 3; z += 0.41) {
+        for (const t of [0, 2.2, 5.5]) {
+          const s3 = waterSample(x, z, t);
+          maxY = Math.max(maxY, Math.abs(s3.dy));
+          minNy = Math.min(minNy, s3.ny);
+          expect(Math.hypot(s3.nx, s3.ny, s3.nz)).toBeCloseTo(1, 6);
+        }
+      }
+    }
+    expect(maxY).toBeLessThanOrEqual(amp + 1e-9);
+    expect(maxY).toBeGreaterThan(amp * 0.5);
+    expect(minNy).toBeGreaterThan(0.8);
+    // Calm near the shore.
+    expect(shoreCalm(0)).toBeLessThan(shoreCalm(0.5));
+    expect(shoreCalm(2)).toBe(1);
+  });
+
+  it('water is deeper in the middle of a pond than at the shore, measured across hexes', async () => {
+    const { waterGeometry, distanceToShore, shoreSegments, depthTint } = await import('../src/render/waterNext');
+    const { Color } = await import('three');
+    // A row of three water hexes: land only on the two outer ends and the long sides.
+    const cells = [-1, 0, 1].map((q) => ({ q, ...hexToWorld({ q, r: 0 }) }));
+    const hexes = cells.map((c, i) => ({ x: c.x, z: c.z, land: [false, true, true, i === 0 ? true : false, true, true] }));
+    // Side 0 of hex i faces hex i+1 (water), side 3 faces hex i-1.
+    hexes[2]!.land[0] = true;
+    const segs = shoreSegments(hexes);
+    expect(distanceToShore(hexes[1]!.x, hexes[1]!.z, segs)).toBeGreaterThan(0.8);
+    expect(distanceToShore(hexes[1]!.x, hexes[1]!.z, segs)).toBeGreaterThan(distanceToShore(hexes[0]!.x, hexes[0]!.z, segs) - 1e-9);
+    const g = waterGeometry(hexes, -0.1, 4);
+    const sh = g.getAttribute('aShore');
+    let max = 0;
+    let min = 99;
+    for (let i = 0; i < sh.count; i++) {
+      max = Math.max(max, sh.getX(i));
+      min = Math.min(min, sh.getX(i));
+    }
+    expect(min).toBeCloseTo(0, 5);
+    expect(max).toBeGreaterThan(0.8);
+    const near = depthTint(0.02, new Color()).clone();
+    const deep = depthTint(0.9, new Color()).clone();
+    expect(deep.b - deep.g).toBeGreaterThan(near.b - near.g); // deeper = bluer, shore = greener (turquoise)
+    expect(deep.r).toBeLessThan(near.r);
+    g.dispose();
+  });
+
   it('the Valley gets a bluer pale-blue tile than the Meadow', async () => {
     const { tilePalette } = await import('../src/render/boardNext');
     const blueness = (c: number) => (c & 0xff) - ((c >> 16) & 0xff);
@@ -926,23 +1014,180 @@ describe('build and camera curves', () => {
     expect(popScale(POP_MS)).toBe(0);
   });
 
-  it('slow motion runs at 0.4x for about 0.6 s of sim time, then recovers', () => {
+  /** Run a SlowMo at 60 fps real time until it is idle again; returns the trace. */
+  const runSlow = (kind: 'launch' | 'bounce', flightS: number, releaseAtSim?: number) => {
     const s = new SlowMo();
-    s.trigger();
-    let sim = 0;
+    s.trigger(kind, flightS);
+    const trace: Array<{ real: number; sim: number; rate: number; phase: string }> = [];
     let real = 0;
-    while (s.rate !== 1 || sim === 0) {
+    let sim = 0;
+    let released = false;
+    while (s.phase !== 'idle' && real < 20) {
+      if (!released && releaseAtSim !== undefined && sim >= releaseAtSim) {
+        s.release();
+        released = true;
+      }
       sim += s.step(1 / 60);
       real += 1 / 60;
-      if (real > 5) break;
+      trace.push({ real, sim, rate: s.rate, phase: s.phase });
     }
-    expect(sim).toBeGreaterThan(0.5);
-    expect(sim).toBeLessThan(0.95);
-    expect(real).toBeGreaterThan(sim * 1.5);
+    return { s, trace, real, sim };
+  };
+
+  it('slow motion eases in over ~150 ms, holds until the predicted landing, eases out over ~300 ms and returns to 1', () => {
+    const { trace, sim, real } = runSlow('launch', 1.25);
+    const target = SLOW_PROFILE.launch.rate;
+    // Ease in: monotone down, reaching the target within SLOW_IN_S (+ a frame).
+    const inPart = trace.filter((t) => t.real <= SLOW_IN_S + 1 / 60);
+    for (let i = 1; i < inPart.length; i++) expect(inPart[i]!.rate).toBeLessThanOrEqual(inPart[i - 1]!.rate + 1e-9);
+    expect(inPart[inPart.length - 1]!.rate).toBeCloseTo(target, 3);
+    // Hold: the rate stays at the target while the marble covers the hold part of the flight.
+    const hold = slowHoldSim('launch', 1.25);
+    expect(hold).toBeGreaterThan(0.45);
+    expect(hold).toBeLessThan(1.25 * 0.7); // ends around the apex, never after most of the flight
+    const held = trace.filter((t) => t.phase === 'hold');
+    expect(held.length).toBeGreaterThan(60);
+    for (const t of held) expect(t.rate).toBeCloseTo(target, 6);
+    const holdEnd = held[held.length - 1]!;
+    expect(holdEnd.sim).toBeGreaterThanOrEqual(hold - 0.02);
+    expect(holdEnd.sim).toBeLessThan(hold + 0.02);
+    // Ease out: monotone up over about SLOW_OUT_S, ending at exactly 1 and idle.
+    const out = trace.filter((t) => t.phase === 'out' || (t.phase === 'idle' && t.rate === 1));
+    for (let i = 1; i < out.length; i++) expect(out[i]!.rate).toBeGreaterThanOrEqual(out[i - 1]!.rate - 1e-9);
+    expect(trace[trace.length - 1]!.rate).toBe(1);
+    expect(real - holdEnd.real).toBeLessThan(SLOW_OUT_S + 2 / 60);
+    expect(real - holdEnd.real).toBeGreaterThan(SLOW_OUT_S - 2 / 60);
+    // The moment is over before the marble lands, so the landing plays at full speed.
+    expect(sim).toBeLessThan(1.25);
+    expect(real).toBeGreaterThan(sim * 1.5); // really slowed
+  });
+
+  it('the hold comes from the predicted flight, is shorter for a bounce, and is capped in real time', () => {
+    expect(slowHoldSim('launch', 1.25)).toBeGreaterThan(slowHoldSim('launch', 0.8));
+    expect(slowHoldSim('launch', 5)).toBeLessThanOrEqual(2.4 * SLOW_PROFILE.launch.rate + 1e-9);
+    const cannon = runSlow('launch', 1.25);
+    const tramp = runSlow('bounce', 1.1);
+    expect(tramp.real).toBeLessThan(cannon.real);
+    expect(SLOW_PROFILE.bounce.rate).toBeGreaterThan(SLOW_PROFILE.launch.rate);
+  });
+
+  it('release() (the flight ended early) starts the ease-out at once, also during the ease-in', () => {
+    const early = runSlow('launch', 1.25, 0.1);
+    const full = runSlow('launch', 1.25);
+    expect(early.real).toBeLessThan(full.real);
+    expect(early.trace[early.trace.length - 1]!.rate).toBe(1);
+    const s = new SlowMo();
+    s.trigger('launch', 1.25);
+    s.step(0.05);
+    s.release();
+    expect(s.phase).toBe('out');
+    const idle = new SlowMo();
+    idle.release();
+    expect(idle.phase).toBe('idle');
+  });
+
+  it('slow motion only scales playback time: disabled it is the identity, and depth tracks the rate', () => {
     const off = new SlowMo();
     off.enabled = false;
-    off.trigger();
+    off.trigger('launch', 1.25);
     expect(off.step(0.1)).toBeCloseTo(0.1, 6);
+    expect(off.depth).toBe(0);
+    const s = new SlowMo();
+    expect(s.depth).toBe(0);
+    s.trigger('bounce', 1.1);
+    for (let i = 0; i < 30; i++) s.step(1 / 60);
+    expect(s.depth).toBeCloseTo(1, 3);
+    s.cancel();
+    expect(s.rate).toBe(1);
+    expect(s.depth).toBe(0);
+  });
+
+  it('a real w2-02 run slows at the launch, is back to full speed for the landing, and keeps the result', () => {
+    const lv = LEVELS.find((l) => l.id === 'w2-02')!;
+    const layout = { pieces: [...lv.fixed, ...lv.solution], terrain: lv.terrain };
+    const plain = simulate(layout, { radius: lv.radius });
+    const slow = new SlowMo();
+    const pb = new Playback(layout, lv.radius);
+    let phaseAtCatch = '';
+    let slowSeen = false;
+    const fx = new EventFx((name, e) => {
+      if (name === 'slowmo') {
+        const cannon = layout.pieces.find((p) => p.id === e.pieceId)!;
+        slow.trigger('launch', aimFor(cannon, layout.pieces)!.flightS);
+      }
+      if (name === 'slowmo-end') slow.release();
+      if (e.kind === 'catch' || e.kind === 'goal') phaseAtCatch ||= `${slow.phase}:${slow.rate.toFixed(2)}`;
+    });
+    let guard = 0;
+    while (pb.running && guard++ < 20000) {
+      pb.advance(slow.step(1 / 60));
+      fx.pump(pb);
+      if (slow.rate < 0.3) slowSeen = true;
+    }
+    expect(slowSeen).toBe(true);
+    expect(pb.outcome).toBe(plain.outcome);
+    expect(pb.trailCount).toBeGreaterThan(10);
+    // By the time the marble is caught the clock has eased back (out or idle, never still held).
+    expect(phaseAtCatch).not.toMatch(/^hold|^in/);
+    expect(slow.phase).toBe('idle');
+  });
+
+  it('the aim preview reports the predicted flight time', () => {
+    const c: Placement = { id: 'c', type: 'cannon', q: 0, r: 0, level: 0, rot: 0 };
+    const t: Placement = { id: 't', type: 'trampoline', q: 0, r: 0, level: 0, rot: 0 };
+    expect(aimFor(c, [c])!.flightS).toBeGreaterThan(1.1);
+    expect(aimFor(c, [c])!.flightS).toBeLessThan(1.4);
+    expect(aimFor(t, [t])!.flightS).toBeGreaterThan(0.95);
+    expect(aimFor(t, [t])!.flightS).toBeLessThan(1.25);
+  });
+
+  it('slow-motion cues for sound: start on launch/bounce, end on whatever ends the flight', () => {
+    const cues: string[] = [];
+    const sunk: string[] = [];
+    const fx = new EventFx((name) => sunk.push(name));
+    const off = fx.onSlowMo((c) => cues.push(`${c.phase}:${c.kind}:${c.ev.kind}`));
+    const mk = (kind: SimEvent['kind']): SimEvent => ({ tick: 1, kind, pieceId: 'c', pieceType: null, pos: { x: 0, y: 0, z: 0 }, speed: 1 });
+    fx.dispatch(mk('land')); // no moment running: no cue
+    fx.dispatch(mk('launch'));
+    fx.dispatch(mk('catch'));
+    fx.dispatch(mk('bounce'));
+    fx.dispatch(mk('splash'));
+    fx.dispatch(mk('land'));
+    expect(cues).toEqual(['start:launch:launch', 'end:launch:catch', 'start:bounce:bounce', 'end:bounce:splash']);
+    expect(sunk).toContain('slowmo-end');
+    off();
+    fx.dispatch(mk('launch'));
+    expect(cues.length).toBe(4);
+  });
+
+  it('push-in: zooms to 1.5, locks on the marble, slides to the landing spot, and settles back', () => {
+    const cam = new RunCamera();
+    cam.follow();
+    const from = { x: 0, y: 1, z: 0 };
+    const landing = { x: 5, y: 1, z: 0 };
+    cam.startShot(from, landing);
+    cam.setPush(1);
+    for (let i = 0; i < 120; i++) cam.update(1 / 60, { x: 0.2, y: 1, z: 0 });
+    expect(cam.zoom).toBeGreaterThan(PUSH_ZOOM - 0.02);
+    expect(cam.zoom).toBeLessThanOrEqual(PUSH_ZOOM + 1e-6);
+    expect(cam.fx).toBeCloseTo(0.2, 1); // locked on the marble at the start
+    // Late in the flight the focus has moved toward the landing spot, keeping it in frame.
+    for (let i = 0; i < 120; i++) cam.update(1 / 60, { x: 4.5, y: 1, z: 0 });
+    expect(cam.fx).toBeGreaterThan(4.4);
+    expect(cam.shotProgress({ x: 4.5, y: 1, z: 0 })).toBeCloseTo(0.9, 5);
+    // Without a camera (reduced motion) nothing moves.
+    const calm = new RunCamera();
+    calm.enabled = false;
+    calm.follow();
+    calm.startShot(from, landing);
+    calm.setPush(1);
+    for (let i = 0; i < 60; i++) calm.update(1 / 60, { x: 1, y: 1, z: 0 });
+    expect([calm.zoom, calm.push]).toEqual([1, 0]);
+    // Easing out returns to the follow zoom.
+    cam.setPush(0);
+    for (let i = 0; i < 300; i++) cam.update(1 / 60, { x: 4.5, y: 1, z: 0 });
+    expect(cam.zoom).toBeCloseTo(FOLLOW_ZOOM, 2);
+    expect(cam.push).toBe(0);
   });
 
   it('follow cam stays near the board, orbit is at most 60 degrees, and release settles exactly', () => {

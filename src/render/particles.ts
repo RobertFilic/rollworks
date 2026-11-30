@@ -3,12 +3,12 @@
  * THREE.Points with preallocated typed arrays: nothing is allocated while playing. Sizes are in
  * world units (scaled to pixels from the camera each frame), so the effects read the same at any zoom.
  */
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, LinearFilter, NormalBlending, Points, ShaderMaterial, SRGBColorSpace, type Texture } from 'three';
 import { COLORS } from './palette';
 import type { Quality } from './settings';
 
 const POOL = 360;
-const ATTRS = ['position', 'aColor', 'aSize', 'aShape'] as const;
+const ATTRS = ['position', 'aColor', 'aSize', 'aShape', 'aRot'] as const;
 
 const SHAPE_PUFF = 0;
 const SHAPE_STAR = 1;
@@ -16,32 +16,129 @@ const SHAPE_DISC = 2;
 const SHAPE_SPARK = 3;
 const SHAPE_FLASH = 4;
 const SHAPE_RING = 5;
-const SHAPE_CLOUD = 6;
+/** Shaded smoke puffs from the 2x2 atlas: shapes SHAPE_SMOKE .. SHAPE_SMOKE + 3. */
+const SHAPE_SMOKE = 10;
+const SMOKE_CELLS = 4;
+
+/** Warm white fresh from the barrel, drifting to a light grey as it thins out. */
+const SMOKE_WARM = new Color(0xfff7ec);
+const SMOKE_GREY = new Color(0xd4d8e6);
+/** A light breeze (world units / s) that carries smoke away as it grows. */
+const WIND_X = 0.32;
+const WIND_Z = -0.16;
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * One 128 px canvas, 2x2 cells of 64 px, each a cartoon "volumetric" puff: a cluster of round
+ * lobes, lit from the top left (warm white), shaded underneath (cool grey-lilac) with soft creases
+ * where lobes overlap. Drawn once; tinted per particle in the shader.
+ */
+export function smokeAtlas(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 128;
+  const C = S / 2;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  // Lobes (x, y, r) in a -1..1 cell, y down. Every shape stays inside a 0.92 radius so a rotated sprite is never clipped.
+  const SHAPES: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
+    [[0, 0.12, 0.6], [-0.4, 0.28, 0.4], [0.42, 0.24, 0.42], [-0.16, -0.3, 0.4], [0.26, -0.32, 0.32]],
+    [[-0.46, 0.18, 0.38], [0, 0.22, 0.48], [0.46, 0.14, 0.38], [-0.22, -0.2, 0.36], [0.24, -0.26, 0.34]],
+    [[0, 0.32, 0.44], [-0.32, 0.02, 0.4], [0.32, -0.04, 0.42], [0.02, -0.38, 0.38]],
+    [[-0.22, 0.2, 0.4], [0.28, 0.16, 0.38], [0, -0.2, 0.44], [-0.42, -0.14, 0.26], [0.46, -0.2, 0.25]],
+  ];
+  const mixc = (a: number[], b: number[], t: number): string => `${Math.round(a[0]! + (b[0]! - a[0]!) * t)},${Math.round(a[1]! + (b[1]! - a[1]!) * t)},${Math.round(a[2]! + (b[2]! - a[2]!) * t)}`;
+  const LIGHT = [255, 254, 250];
+  const MID = [247, 244, 245];
+  const SHADE = [196, 198, 226];
+  for (let cell = 0; cell < SMOKE_CELLS; cell++) {
+    const ox = (cell % 2) * C;
+    const oy = Math.floor(cell / 2) * C;
+    g.save();
+    g.beginPath();
+    g.rect(ox, oy, C, C);
+    g.clip();
+    const lobes = [...SHAPES[cell]!].sort((a, b) => b[1] - a[1]); // low lobes first, high ones overlap them
+    for (const [lx, ly, lr] of lobes) {
+      const cx = ox + C / 2 + lx * (C / 2);
+      const cy = oy + C / 2 + ly * (C / 2);
+      const r = lr * (C / 2);
+      const low = Math.min(Math.max((ly + 0.4) / 0.8, 0), 1); // 0 at the top of the puff, 1 at the bottom
+      const gr = g.createRadialGradient(cx - r * 0.25, cy - r * 0.32, r * 0.08, cx, cy, r);
+      gr.addColorStop(0, `rgba(${mixc(LIGHT, MID, low * 0.7)},1)`);
+      gr.addColorStop(0.5, `rgba(${mixc(MID, SHADE, low * 0.55)},1)`);
+      gr.addColorStop(0.84, `rgba(${mixc(SHADE, MID, 0.15)},1)`);
+      gr.addColorStop(1, `rgba(${mixc(SHADE, MID, 0.15)},0)`);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    // One soft light from above over the whole puff: warm on top, cool underneath.
+    g.globalCompositeOperation = 'source-atop';
+    const sh = g.createLinearGradient(0, oy + 4, 0, oy + C - 4);
+    sh.addColorStop(0, 'rgba(255,240,214,0.3)');
+    sh.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sh.addColorStop(1, 'rgba(150,158,204,0.3)');
+    g.fillStyle = sh;
+    g.fillRect(ox, oy, C, C);
+    g.restore();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.flipY = false; // gl_PointCoord has y = 0 at the top, like the canvas
+  t.generateMipmaps = false;
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
+  return t;
+}
 
 const VERT = /* glsl */ `
 attribute vec4 aColor;
 attribute float aSize;
 attribute float aShape;
+attribute float aRot;
 uniform float uPx;
 varying vec4 vColor;
 varying float vShape;
+varying float vRot;
 void main() {
   vColor = aColor;
   vShape = aShape;
+  vRot = aRot;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = max(aSize * uPx, 0.0);
+  // Some phone GPUs cap point sprites near 500 px; clamp so a big puff shrinks instead of vanishing.
+  gl_PointSize = clamp(aSize * uPx, 0.0, 480.0);
 }`;
 
 const FRAG = /* glsl */ `
+uniform sampler2D uAtlas;
 varying vec4 vColor;
 varying float vShape;
+varying float vRot;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r = length(p);
   float a;
   vec3 rgb = vColor.rgb;
-  if (vShape < 0.5) {
+  if (vShape > 9.5) {
+    // shaded smoke puff from the atlas, turned by its own angle
+    float cs = cos(vRot);
+    float sn = sin(vRot);
+    vec2 q = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);
+    float cell = floor(vShape - 9.5);
+    vec2 uv = (vec2(mod(cell, 2.0), floor(cell / 2.0)) + q * 0.5 + 0.5) * 0.5;
+    vec4 tx = texture2D(uAtlas, uv);
+    // a little sharpening keeps the cartoon edge crisp when the 64 px cell is blown up
+    a = smoothstep(0.1, 0.72, tx.a) * step(r, 1.0);
+    rgb = tx.rgb * vColor.rgb;
+  } else if (vShape < 0.5) {
     a = smoothstep(1.0, 0.25, r);
   } else if (vShape < 1.5) {
     // five-point star, from a polar radius that wobbles with the angle
@@ -51,10 +148,6 @@ void main() {
     a = smoothstep(edge + 0.06, edge - 0.06, r);
   } else if (vShape < 2.5) {
     a = smoothstep(1.0, 0.82, max(abs(p.x), abs(p.y)));
-  } else if (vShape > 5.5) {
-    // chunky cartoon puff: a clear edge, a little shade toward the lower right
-    a = smoothstep(1.0, 0.86, r);
-    rgb *= 1.0 - 0.2 * smoothstep(-0.3, 1.0, p.x * 0.5 - p.y * 0.6);
   } else if (vShape > 4.5) {
     // thin expanding ring
     a = smoothstep(0.62, 0.8, r) * smoothstep(1.0, 0.9, r);
@@ -96,6 +189,11 @@ export class Particles {
   private readonly swirl = new Float32Array(POOL);
   private readonly flutter = new Float32Array(POOL);
   private readonly seedArr = new Float32Array(POOL);
+  private readonly rot = new Float32Array(POOL);
+  private readonly rot0 = new Float32Array(POOL);
+  private readonly spin = new Float32Array(POOL);
+  private readonly tint = new Float32Array(POOL);
+  private readonly atlas: Texture | null;
   private cursor = 0;
   private seed = 987654321;
   private alive = 0;
@@ -110,10 +208,12 @@ export class Particles {
     this.geo.setAttribute('aColor', dyn(this.col, 4));
     this.geo.setAttribute('aSize', dyn(this.size, 1));
     this.geo.setAttribute('aShape', dyn(this.shape, 1));
+    this.geo.setAttribute('aRot', dyn(this.rot, 1));
+    this.atlas = smokeAtlas();
     this.mat = new ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uPx: { value: 40 } },
+      uniforms: { uPx: { value: 40 }, uAtlas: { value: this.atlas } },
       transparent: true,
       depthWrite: false,
       blending: NormalBlending,
@@ -142,7 +242,7 @@ export class Particles {
     x: number, y: number, z: number,
     vx: number, vy: number, vz: number,
     life: number, s0: number, s1: number, hex: number, alpha: number,
-    grav: number, drag: number, shape: number, swirl = 0, flutter = 0,
+    grav: number, drag: number, shape: number, swirl = 0, flutter = 0, rot0 = 0, spin = 0, tint = 0,
   ): void {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % POOL;
@@ -162,6 +262,9 @@ export class Particles {
     this.swirl[i] = swirl;
     this.flutter[i] = flutter;
     this.seedArr[i] = this.rnd() * 6.283;
+    this.rot[i] = this.rot0[i] = rot0;
+    this.spin[i] = spin;
+    this.tint[i] = tint;
     this.shape[i] = shape;
     this.tmpColor.setHex(hex);
     this.col[i * 4] = this.tmpColor.r;
@@ -185,10 +288,19 @@ export class Particles {
     }
   }
 
+  /** One shaded smoke puff: grows with an ease-out, swirls a little, rises and drifts downwind. */
+  private puff(
+    x: number, y: number, z: number, vx: number, vy: number, vz: number,
+    life: number, s0: number, s1: number, alpha: number, drag: number, rise: number,
+  ): void {
+    this.spawn(x, y, z, vx, vy, vz, life, s0, s1, 0xffffff, alpha, -rise, drag, SHAPE_SMOKE + Math.floor(this.rnd() * SMOKE_CELLS), 0, 0, (this.rnd() - 0.5) * 1.2, (this.rnd() - 0.5) * 0.9, this.rnd());
+  }
+
   /**
-   * Cannon launch, made to read on a phone: a bright muzzle flash (about 0.12 s), a boom ring, a
-   * big chunky smoke puff (6-10 cartoon clouds that swell and fade over ~1 s, shoved out along
-   * (dx, dz) then drifting up) and a few sparks. Spawn counts barely depend on the tier.
+   * Cannon launch: a bright muzzle flash (about 0.12 s) and boom rings, then a dense burst of
+   * cartoon smoke that rolls out along (dx, dz): soft shaded puffs from the atlas, each with its own
+   * growth, swirl, rise and drift, warm white fading to light grey and dissolving over ~1.2-1.6 s.
+   * A few embers fly with it. `wisp` continues the story along the marble's flight.
    */
   smoke(x: number, y: number, z: number, dx: number, dz: number, calm = false, cam?: { x: number; y: number; z: number }): void {
     const hot = calm ? 0.7 : 1;
@@ -196,21 +308,43 @@ export class Particles {
     const fx = x + (cam ? cam.x * 0.8 : 0);
     const fy = y + (cam ? cam.y * 0.8 : 0);
     const fz = z + (cam ? cam.z * 0.8 : 0);
-    // Flash: a big white-yellow star and an orange halo behind it.
-    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.14, 1.8, 2.8, 0xfff2b0, hot, 0, 0, SHAPE_FLASH);
-    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.18, 1.5, 2.2, 0xffa63a, 0.85 * hot, 0, 0, SHAPE_PUFF);
+    // Flash: a white-hot star on a warm glow, plus a quick orange halo.
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.13, 1.9, 3.0, 0xfff2b0, hot, 0, 0, SHAPE_FLASH);
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.1, 1.2, 1.9, 0xffa63a, 0.5 * hot, 0, 0, SHAPE_PUFF);
     // Boom ring.
-    this.spawn(fx, fy + 0.04, fz, dx * 0.6, 0.1, dz * 0.6, 0.4, 0.7, 3.6, 0xffffff, 0.95, 0, 2.5, SHAPE_RING);
-    const n = this.density < 0.7 ? 7 : 9;
+    this.spawn(fx, fy + 0.04, fz, dx * 0.6, 0.1, dz * 0.6, 0.35, 0.7, 3.4, 0xffffff, 0.85, 0, 2.5, SHAPE_RING);
+
+    const ox = cam ? cam.x * 0.3 : 0;
+    const oy = cam ? cam.y * 0.3 : 0;
+    const oz = cam ? cam.z * 0.3 : 0;
+    // Core: three big slow puffs that hang at the muzzle and make the cloud feel heavy.
+    const core = this.density < 0.7 ? 2 : 3;
+    for (let k = 0; k < core; k++) {
+      const s1 = 2.1 + this.rnd() * 0.8;
+      this.puff(x + ox + dx * 0.12 * k, y + oy + 0.05, z + oz + dz * 0.12 * k, dx * (0.35 + 0.3 * k) + (this.rnd() - 0.5) * 0.2, 0.25 + this.rnd() * 0.2, dz * (0.35 + 0.3 * k) + (this.rnd() - 0.5) * 0.2, 1.5 + this.rnd() * 0.15, 0.85 + this.rnd() * 0.15, s1, 0.97, 2.0, 0.3);
+    }
+    // Burst: puffs shoved out in the launch direction, spreading and billowing up.
+    const n = Math.max(5, Math.round(12 * this.density));
     for (let k = 0; k < n; k++) {
-      const sp = 0.5 + this.rnd() * 1.5;
-      const side = (this.rnd() - 0.5) * 1.3;
-      const big = 0.8 + this.rnd() * 0.35;
-      this.spawn(x + (cam ? cam.x * 0.3 : 0), y + (cam ? cam.y * 0.3 : 0), z + (cam ? cam.z * 0.3 : 0), dx * sp - dz * side, 0.5 + this.rnd() * 0.7, dz * sp + dx * side, 0.85 + this.rnd() * 0.45, big * 0.55, big * 2.5, k % 3 === 0 ? 0xffffff : k % 3 === 1 ? 0xe6e7f2 : 0xc9cbe0, 0.96, -0.35, 1.8, SHAPE_CLOUD);
+      const f = (k + this.rnd()) / n; // 0 = first out, 1 = last
+      const sp = 1.2 + this.rnd() * 2.6;
+      const side = (this.rnd() - 0.5) * (0.8 + 1.4 * f);
+      const s1 = 1.3 + this.rnd() * 1.1;
+      this.puff(
+        x + ox + dx * 0.1 * f, y + oy, z + oz + dz * 0.1 * f,
+        dx * sp - dz * side, 0.35 + this.rnd() * 0.75, dz * sp + dx * side,
+        1.2 + this.rnd() * 0.4, 0.5 + this.rnd() * 0.25, s1, 0.95, 1.6 + this.rnd() * 0.7, 0.35 + this.rnd() * 0.3,
+      );
     }
     for (let k = 0; k < 6; k++) {
       this.spawn(x, y, z, dx * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.6 + this.rnd() * 0.9, dz * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.4, 0.2, 0.03, 0xffd36a, 1, 2, 1.2, SHAPE_SPARK);
     }
+  }
+
+  /** A thin wisp of smoke left in the air behind the marble (call every ~0.05 s of flight). */
+  wisp(x: number, y: number, z: number, age = 0): void {
+    const s1 = 0.55 + this.rnd() * 0.25 - age * 0.2;
+    this.puff(x + (this.rnd() - 0.5) * 0.06, y - 0.02, z + (this.rnd() - 0.5) * 0.06, (this.rnd() - 0.5) * 0.14, 0.04 + this.rnd() * 0.08, (this.rnd() - 0.5) * 0.14, 0.95 + this.rnd() * 0.25, 0.14 + this.rnd() * 0.06, Math.max(0.3, s1), 0.8 - age * 0.25, 1.2, 0.2);
   }
 
   /** Trampoline "boing": a flash on the pad, two quick rings and a little dust. */
@@ -218,10 +352,12 @@ export class Particles {
     this.spawn(x, y + 0.2, z, 0, 0, 0, 0.16, 0.9, 1.9, 0xbfe3ff, 0.95, 0, 0, SHAPE_FLASH);
     this.spawn(x, y + 0.04, z, 0, 0.05, 0, 0.36, 0.5, 2.6, 0xffffff, 0.95, 0, 0, SHAPE_RING);
     this.spawn(x, y + 0.04, z, 0, 0.12, 0, 0.5, 0.35, 3.4, 0x7fbfff, 0.85, 0, 0, SHAPE_RING);
-    const n = 5;
+    // A small ring of shaded dust puffs thrown out from the pad.
+    const n = this.density < 0.7 ? 4 : 6;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + this.rnd() * 0.6;
-      this.spawn(x, y, z, Math.cos(a) * 0.7, 0.35 + this.rnd() * 0.3, Math.sin(a) * 0.7, 0.6, 0.3, 0.9, 0xf6f8ff, 0.9, 0, 2.5, SHAPE_CLOUD);
+      const sp = 0.6 + this.rnd() * 0.5;
+      this.puff(x + Math.cos(a) * 0.25, y + 0.05, z + Math.sin(a) * 0.25, Math.cos(a) * sp, 0.25 + this.rnd() * 0.25, Math.sin(a) * sp, 0.9 + this.rnd() * 0.3, 0.2, 0.7 + this.rnd() * 0.3, 0.9, 2.2, 0.25);
     }
   }
 
@@ -332,6 +468,22 @@ export class Particles {
       this.pos[i * 3] = this.pos[i * 3]! + vx * dt;
       this.pos[i * 3 + 1] = this.pos[i * 3 + 1]! + vy * dt;
       this.pos[i * 3 + 2] = this.pos[i * 3 + 2]! + vz * dt;
+      if (this.shape[i]! > 9.5) {
+        // Smoke: ease-out growth that keeps swelling as it thins, a breeze that grows with the puff,
+        // its own slow turn, warm-to-grey colour, a short fade-in and a long soft fade-out.
+        const e = 1 - Math.pow(1 - k, 2.4);
+        this.size[i] = (this.s0[i]! + (this.s1[i]! - this.s0[i]!) * e) * (1 + 0.16 * smooth(0.55, 1, k));
+        this.pos[i * 3] = this.pos[i * 3]! + WIND_X * (0.25 + k) * dt;
+        this.pos[i * 3 + 2] = this.pos[i * 3 + 2]! + WIND_Z * (0.25 + k) * dt;
+        this.rot[i] = this.rot0[i]! + this.spin[i]! * (k * this.maxLife[i]!);
+        const g = Math.min(1, this.tint[i]! * 0.4 + k * 0.45);
+        const o = i * 4;
+        this.col[o] = SMOKE_WARM.r + (SMOKE_GREY.r - SMOKE_WARM.r) * g;
+        this.col[o + 1] = SMOKE_WARM.g + (SMOKE_GREY.g - SMOKE_WARM.g) * g;
+        this.col[o + 2] = SMOKE_WARM.b + (SMOKE_GREY.b - SMOKE_WARM.b) * g;
+        this.col[o + 3] = this.a0[i]! * Math.min(1, k / 0.04) * (1 - smooth(0.34, 1, k));
+        continue;
+      }
       let size = this.s0[i]! + (this.s1[i]! - this.s0[i]!) * k;
       if (this.flutter[i]! > 0) size *= 0.35 + 0.65 * Math.abs(Math.cos(life * 11 + this.seedArr[i]!));
       this.size[i] = size;
@@ -348,6 +500,7 @@ export class Particles {
   }
 
   dispose(): void {
+    this.atlas?.dispose();
     this.geo.dispose();
     this.mat.dispose();
   }

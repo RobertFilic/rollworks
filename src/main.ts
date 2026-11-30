@@ -141,6 +141,8 @@ function boot(): void {
   function resetRun(): void {
     runCam.release();
     slow.cancel();
+    runFx.reset();
+    gs.setVignette(0);
     eventFx.reset();
     gs.resetMachines();
     gs.particles.clear();
@@ -409,8 +411,13 @@ function boot(): void {
   function frame(now: number): void {
     const dtMs = Math.min(now - last, 100) * (import.meta.env.DEV ? dev.timeScale : 1);
     last = now;
+    tick(dtMs);
+    requestAnimationFrame(frame);
+  }
+  function tick(dtMs: number, draw = true): void {
     gs.iso.update(dtMs);
-    gs.update(dtMs);
+    // Smoke and machines keep time with the slowed marble (playback rate; 1 outside slow motion).
+    gs.update(dtMs, look === 'next' ? slow.rate : 1);
     ui.setFloatingTurn(phase === 'building' && !gs.iso.animating ? gs.activeScreenPos() : null);
     if (winDelay >= 0) {
       winDelay -= dtMs;
@@ -437,9 +444,15 @@ function boot(): void {
       marblePos.y = prev.y + (cur.y - prev.y) * a;
       marblePos.z = prev.z + (cur.z - prev.z) * a;
       gs.marble.setMarble(marblePos.x, marblePos.y, marblePos.z);
+      if (isNext) runFx.tick(simDt, marblePos);
       if (phase === 'running' && !playback.running) finish(playback);
     }
     if (isNext) {
+      // The slow-motion moment: push-in, streak behind the marble, edge vignette.
+      const depth = slow.depth;
+      runCam.setPush(depth);
+      gs.setVignette(depth);
+      gs.motionTrail.update(dtMs / 1000, marblePos.x, marblePos.y, marblePos.z, depth > 0.05 && playback !== null && playback.running, gs.towardCamera());
       runCam.update(dtMs / 1000, playback ? marblePos : null);
       shake.update(dtMs / 1000);
       const active = runCam.active || shake.active;
@@ -454,8 +467,8 @@ function boot(): void {
       gs.iso.setView(0, 0, 0, 1, 0, 0, 0);
       viewDirty = false;
     }
-    gs.marble.update(dtMs / 1000);
-    if (route?.kind !== 'home') {
+    gs.marble.update((dtMs / 1000) * (isNext ? slow.rate : 1));
+    if (route?.kind !== 'home' && draw) {
       gs.render();
       if (sampler) {
         const tier = sampler.push(dtMs);
@@ -478,13 +491,16 @@ function boot(): void {
       }
     }
     overlay.frame(dtMs, gs.renderer);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   if (import.meta.env.DEV) {
     const hook = {
       dev,
+      /** Advance one frame by `ms` of frame time, without waiting for the browser (screenshot scripts); draws only when asked. */
+      step: (ms: number, draw = false) => tick(ms, draw),
+      slow,
+      runCam,
       gs,
       ui,
       play,

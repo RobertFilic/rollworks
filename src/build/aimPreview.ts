@@ -18,6 +18,8 @@ export interface Aim {
   landHex: Hex;
   /** Level a catcher must sit on to receive the marble. */
   landLevel: number;
+  /** Predicted flight time (s) from the launch to the landing plane. Slow motion and the camera use it. */
+  flightS: number;
   /** True when a catcher (same level) or a goal (same level or lower) is on the landing hex. */
   hit: boolean;
 }
@@ -85,7 +87,7 @@ export function aimFor(p: Placement, all: readonly Placement[], dots = 14): Aim 
   const landHex = worldToHex(end.x, end.z);
   const landLevel = p.level + s.rise;
   const hit = all.some((o2) => o2.q === landHex.q && o2.r === landHex.r && ((o2.type === 'catcher' && o2.level === landLevel) || (o2.type === 'goal' && o2.level <= landLevel)));
-  return { id: p.id, type: p.type, points, landing: { x: end.x, y: targetY - MARBLE_RADIUS, z: end.z }, landHex, landLevel, hit };
+  return { id: p.id, type: p.type, points, landing: { x: end.x, y: targetY - MARBLE_RADIUS, z: end.z }, landHex, landLevel, flightS: tLand, hit };
 }
 
 /** Aim previews for every cannon and trampoline in `all`. */

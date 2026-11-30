@@ -38,6 +38,8 @@ import { reducedMotion } from '../build/motion';
 import { AimView } from './aimView';
 import { MachineRig, type MachinePulse } from './machines';
 import { Particles } from './particles';
+import { MotionTrail } from './motionTrail';
+import { aimFor, type Aim } from '../build/aimPreview';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { type BoardView, NextBoardMesh } from './boardNext';
 import { Island } from './island';
@@ -97,6 +99,9 @@ function supportLength(p: Placement, all: readonly Placement[], groundLevel: num
   return p.level * LEVEL_HEIGHT + PLATE_BOTTOM - bottomY;
 }
 
+/** Edge darkening at the deepest point of slow motion (0..1; 0.3 = clearly there, still gentle). */
+const VIGNETTE_MAX = 0.32;
+
 export class GameScene {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -121,6 +126,10 @@ export class GameScene {
   private quiet = true;
   private readonly pose: Pose = { dy: 0, sx: 1, sy: 1 };
   readonly particles = new Particles();
+  /** Streak behind the marble in slow motion ('next' look). */
+  readonly motionTrail = new MotionTrail();
+  private vignette = 0;
+  private vignetteEl: HTMLDivElement | null = null;
   private readonly aim = new AimView();
   private readonly sizeTmp = new Vector2();
   private readonly screen = { x: 0, y: 0 };
@@ -187,7 +196,7 @@ export class GameScene {
     this.marble.group.name = 'marble';
     this.particles.points.name = 'particles';
     this.aim.group.name = 'aim';
-    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group);
+    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
     const outer = new Shape();
@@ -393,6 +402,7 @@ export class GameScene {
     }
     this.refreshStyle();
     this.resize();
+    this.applyVignette();
   }
 
   private fitShadow(boardRadius: number): void {
@@ -568,7 +578,7 @@ export class GameScene {
   }
 
   /** Advance piece animations (turns, drop-ins, machines, particles). Cheap when nothing moves. */
-  update(dtMs: number): void {
+  update(dtMs: number, fxScale = 1): void {
     const dtS = dtMs / 1000;
     this.timeS += dtS;
     if (this.next) {
@@ -589,7 +599,7 @@ export class GameScene {
         e.view.group.rotation.y = e.yaw;
       }
       if (e.fxKind !== 0) this.stepBuildFx(e, dtMs);
-      if (e.rig) e.rig.update(dtS, this.timeS, calm);
+      if (e.rig) e.rig.update(dtS * fxScale, this.timeS, calm);
     }
     if (this.dying.length > 0) {
       for (let i = this.dying.length - 1; i >= 0; i--) {
@@ -608,7 +618,8 @@ export class GameScene {
       if (this.activeGhost && !calm) this.activeGhost.group.scale.setScalar(1 + 0.02 * Math.sin(this.timeS * 6));
       this.renderer.getDrawingBufferSize(this.sizeTmp);
       const cam = this.iso.camera;
-      this.particles.update(dtS, this.sizeTmp.y / ((cam.top - cam.bottom) / cam.zoom));
+      // Particles (smoke included) and machines keep time with the marble, so slow motion slows them too.
+      this.particles.update(dtS * fxScale, this.sizeTmp.y / ((cam.top - cam.bottom) / cam.zoom));
     }
     if (this.activeRing.visible) this.activeRingMat.opacity = 0.7 + 0.15 * Math.sin(performance.now() / 300);
   }
@@ -680,6 +691,42 @@ export class GameScene {
   /** The placement with this id as last synced (cannon direction for smoke, etc.). */
   placementOf(id: string | null): Placement | undefined {
     return id === null ? undefined : this.lastAll.find((p) => p.id === id);
+  }
+
+  /** The predicted shot of a cannon or trampoline (landing spot, flight time), or null. */
+  aimOf(pieceId: string | null): Aim | null {
+    const p = this.placementOf(pieceId);
+    return p ? aimFor(p, this.lastAll) : null;
+  }
+
+  /**
+   * Slow-motion vignette, 0..1 of its full strength. Medium/high darken the screen edges inside the
+   * existing tilt-shift pass (a uniform); low uses a CSS radial gradient laid over the canvas.
+   */
+  setVignette(v: number): void {
+    const q = Math.round(Math.min(Math.max(v, 0), 1) * 100) / 100;
+    if (q === this.vignette) return;
+    this.vignette = q;
+    this.applyVignette();
+  }
+
+  private applyVignette(): void {
+    const strength = this.vignette * VIGNETTE_MAX;
+    if (this.post) {
+      this.post.setVignette(strength);
+      if (this.vignetteEl) this.vignetteEl.style.opacity = '0';
+      return;
+    }
+    if (strength <= 0 && !this.vignetteEl) return;
+    if (!this.vignetteEl) {
+      const el = document.createElement('div');
+      el.className = 'slowmo-vignette';
+      el.style.cssText =
+        'position:absolute;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(10,22,48,0) 52%,rgba(10,22,48,0.9) 118%);';
+      this.canvas.insertAdjacentElement('afterend', el);
+      this.vignetteEl = el;
+    }
+    this.vignetteEl.style.opacity = String(Math.min(1, strength * 1.6));
   }
 
   /** Aim previews are for building: hide them while the marble runs. */
@@ -766,6 +813,8 @@ export class GameScene {
     this.activeRingMat.dispose();
     this.marble.dispose();
     this.particles.dispose();
+    this.motionTrail.dispose();
+    this.vignetteEl?.remove();
     this.aim.dispose();
     this.post?.dispose();
     this.disposeIsland();

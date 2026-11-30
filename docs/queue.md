@@ -29,9 +29,8 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 | Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
 
-| Q19 | 🔴 | Fix scenery sway: trees bob up and down instead of bending at the top | Design | Director, iPhone |
-| Q20 | 🟡 | More realistic water waves (keep it fast: ~69 fps now on iPhone) | Render | Director, iPhone |
-| Q21 | 🟡 | Much better cannon smoke and slow motion (the spectacle moments) | Render | Director, iPhone |
+
+| Q22 | 🔴 | **Gate B: make the new look the default?** Re-check on the iPhone first: water, cannon smoke + slow motion (~2.5 s, too long?), trampoline, trees no longer floating, fps | You | `…/rollworks/#level=w2-02&look=next&fps`, `#level=w2-06&look=next` |
 
 ## Ideas (things you may not have considered)
 
@@ -49,6 +48,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — Director iPhone feedback: trees no longer float (sway bug), realistic Gerstner water with depth tint and glints, cartoon volumetric smoke, cinematic slow motion with push-in, streak and vignette. Budget unchanged (+1 draw during slow-mo).
 - 2026-11-30 — Scope 5 device check: director's iPhone holds a constant ~69 fps on the new look after tuning.
 - 2026-11-30 — New look scopes 3 and 4: building animations, aim preview, marble eyes and expressions, machine reactions, follow-cam with slow-mo, win orbit, scenery on the island rim.
 - 2026-11-30 — Gate A passed: director approved the new look (scopes 0–2) and started scopes 3 and 4.
