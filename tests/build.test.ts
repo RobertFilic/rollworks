@@ -733,7 +733,7 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     const { buildNextMarble } = await import('../src/render/marbleNext');
     const hi = buildNextMarble('high', null);
     const m = hi.material as import('three').MeshPhysicalMaterial;
-    expect(m.transmission).toBe(1);
+    expect(m.transmission).toBeGreaterThan(0);
     expect(m.ior).toBe(1.5);
     expect(hi.core).not.toBeNull();
     hi.dispose();

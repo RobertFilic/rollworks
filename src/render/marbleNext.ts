@@ -4,7 +4,9 @@
  * env-map-reflective sphere carrying the swirl, with a fresnel rim, no transmission.
  */
 import {
+  BackSide,
   CanvasTexture,
+  MeshBasicMaterial,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -18,10 +20,10 @@ import { MARBLE_RADIUS } from '../core/constants';
 import type { Quality } from './settings';
 
 const BANDS: ReadonlyArray<readonly [number, number, number]> = [
-  [235, 24, 56], // red
-  [255, 248, 224], // cream
-  [255, 190, 20], // amber
-  [150, 12, 64], // deep red
+  [226, 8, 40], // vivid red
+  [255, 255, 255], // white swirl
+  [236, 16, 52], // cherry
+  [176, 0, 36], // deep cherry
 ];
 
 /** Equirectangular swirl: three twisted ribbons that wrap seamlessly. null without a DOM. */
@@ -42,15 +44,18 @@ export function swirlTexture(): CanvasTexture | null {
       // Ribbon phase: three turns round the equator, twisted along the meridian.
       const ph = u * 3 + 0.42 * Math.sin(v * Math.PI * 2 + u * Math.PI * 4) + v * 1.5;
       const t = ph - Math.floor(ph);
-      const k = Math.min(3, Math.floor(t * 4));
-      const f = t * 4 - k;
-      const a = BANDS[k]!;
-      const b = BANDS[(k + 1) % 4]!;
-      const m = f < 0.78 ? 0 : (f - 0.78) / 0.22; // crisp bands, soft edge
+      // Mostly red (vivid to cherry) with one thin white ribbon.
+      const w = Math.max(0, 1 - Math.abs(t - 0.5) / 0.09);
+      const shade = 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
+      const r0 = BANDS[0]!;
+      const r1 = BANDS[3]!;
+      const wh = BANDS[1]!;
+      const m = w * w * (3 - 2 * w);
       const i = (y * W + x) * 4;
-      img.data[i] = a[0] + (b[0] - a[0]) * m;
-      img.data[i + 1] = a[1] + (b[1] - a[1]) * m;
-      img.data[i + 2] = a[2] + (b[2] - a[2]) * m;
+      for (let ch = 0; ch < 3; ch++) {
+        const base = r0[ch]! + (r1[ch]! - r0[ch]!) * shade;
+        img.data[i + ch] = base + (wh[ch]! - base) * m;
+      }
       img.data[i + 3] = 255;
     }
   }
@@ -67,6 +72,8 @@ export interface NextMarble {
   readonly material: Material;
   /** Inner swirl (medium/high); a child of the marble mesh. */
   readonly core: Mesh | null;
+  /** Dark back-face hull a little larger than the marble, so it separates from pale ground. */
+  readonly outline: Mesh;
   dispose(): void;
 }
 
@@ -85,6 +92,13 @@ function addRim(m: MeshStandardMaterial): void {
 
 export function buildNextMarble(quality: Quality, env: Texture | null): NextMarble {
   const swirl = swirlTexture();
+  const hullGeo = new SphereGeometry(MARBLE_RADIUS * 1.16, 20, 14);
+  const hullMat = new MeshBasicMaterial({ color: 0x0b1840, side: BackSide, transparent: true, opacity: 0.8, depthWrite: false });
+  const outline = new Mesh(hullGeo, hullMat);
+  const disposeHull = (): void => {
+    hullGeo.dispose();
+    hullMat.dispose();
+  };
   if (quality === 'low') {
     const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
     const material = new MeshStandardMaterial({
@@ -100,7 +114,9 @@ export function buildNextMarble(quality: Quality, env: Texture | null): NextMarb
       geometry,
       material,
       core: null,
+      outline,
       dispose() {
+        disposeHull();
         geometry.dispose();
         material.dispose();
         swirl?.dispose();
@@ -111,23 +127,23 @@ export function buildNextMarble(quality: Quality, env: Texture | null): NextMarb
   const material = new MeshPhysicalMaterial({
     color: 0xffffff,
     transmission: 1,
-    thickness: MARBLE_RADIUS * 1.7,
+    thickness: MARBLE_RADIUS * 0.4,
     ior: 1.5,
     roughness: 0.03,
     metalness: 0,
     specularIntensity: 1,
-    attenuationColor: 0xffc4d0,
-    attenuationDistance: 0.35,
+    attenuationColor: 0xffffff,
+    attenuationDistance: 10,
     envMap: env,
-    envMapIntensity: 1.7,
+    envMapIntensity: 0.9,
   });
-  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.78, 24, 16);
+  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.94, 24, 16);
   const coreMat = new MeshStandardMaterial({
     color: swirl ? 0xffffff : 0xff4d4d,
     map: swirl,
     emissive: 0xffffff,
     emissiveMap: swirl,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.9,
     roughness: 0.45,
     metalness: 0,
   });
@@ -136,7 +152,9 @@ export function buildNextMarble(quality: Quality, env: Texture | null): NextMarb
     geometry,
     material,
     core,
+    outline,
     dispose() {
+      disposeHull();
       geometry.dispose();
       material.dispose();
       coreGeo.dispose();

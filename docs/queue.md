@@ -26,6 +26,8 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 | Q14 | 🟡 | Level editor: review the clickable mockup (Land → Build → Puzzle → Test → Share, link + QR sharing, aim preview for cannons/trampolines) | You | https://claude.ai/artifact/Y9GhGnhmDtcYRSggaB3YLF |
 
 
+| Q16 | 🔴 | **Gate A: style frame.** Play the new look on your phone and tablet, approve or redirect before animation work | You | `…/rollworks/#level=w2-10&look=next&fps`, or the "New look (preview)" toggle on the home screen |
+
 ## Ideas (things you may not have considered)
 
 | Id | Pri | Idea | From |
