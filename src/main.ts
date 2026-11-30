@@ -26,7 +26,10 @@ import {
   saveLook,
   saveQuality,
   TierSampler,
+  AdaptiveTier,
   asQuality,
+  deviceInfo,
+  phoneDefault,
   type Look,
   type Quality,
 } from './render/settings';
@@ -41,6 +44,8 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   splash: 'missSplash',
   'hit-wall': 'missWall',
 };
+
+const TIER_RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
 
 function boot(): void {
   initLang();
@@ -64,6 +69,9 @@ function boot(): void {
   let quality: Quality = 'medium';
   let qualityKnown = false;
   let sampler: TierSampler | null = null;
+  /** Drops the tier when frames run slow (not when #quality= pins it). */
+  let adaptive: AdaptiveTier | null = null;
+  let adaptDrops = 0;
 
   const ui: GameUI = new GameUI(root, {
     onTool: (tool: Tool) => {
@@ -148,7 +156,7 @@ function boot(): void {
     gs.setQuality(quality);
     badge.set(look);
     overlay.setEnabled(params.fps);
-    overlay.setInfo(look, qualityKnown ? quality : 'auto');
+    overlay.setInfo(look, qualityKnown ? quality : 'auto', adaptDrops);
   }
   function resolveSettings(): void {
     const params = parseParams(location.hash);
@@ -156,7 +164,10 @@ function boot(): void {
     look = resolveLook(params.look, loadLook());
     const hashQ = asQuality(params.quality);
     if (hashQ) saveQuality(hashQ);
-    const q = resolveQuality(params.quality, loadQuality());
+    // hash > remembered (incl. earlier auto-drops) > phone default > measure (desktops and tablets).
+    let q = resolveQuality(params.quality, loadQuality()) ?? phoneDefault(deviceInfo());
+    // Never go back up within a session, even if storage is blocked and forgot the drop.
+    if (q && adaptDrops > 0 && !asQuality(params.quality) && TIER_RANK[q] > TIER_RANK[quality]) q = quality;
     if (q) {
       quality = q;
       qualityKnown = true;
@@ -164,6 +175,8 @@ function boot(): void {
     } else if (!qualityKnown) {
       sampler = new TierSampler();
     }
+    // A pinned #quality= disables adaptation; otherwise it starts from the current tier.
+    adaptive = qualityKnown && !asQuality(params.quality) ? new AdaptiveTier(quality) : null;
     applySettings();
   }
   let goalPos = { x: 0, y: 0, z: 0 };
@@ -451,6 +464,15 @@ function boot(): void {
           quality = tier;
           qualityKnown = true;
           saveQuality(tier);
+          adaptive = asQuality(parseParams(location.hash).quality) ? null : new AdaptiveTier(tier);
+          applySettings();
+        }
+      } else if (adaptive && look === 'next') {
+        const lower = adaptive.push(dtMs);
+        if (lower) {
+          quality = lower;
+          adaptDrops = adaptive.drops;
+          saveQuality(lower);
           applySettings();
         }
       }

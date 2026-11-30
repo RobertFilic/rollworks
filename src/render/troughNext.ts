@@ -21,10 +21,10 @@ interface PP {
 }
 
 /** Profile from the left foot over the top to the right foot (one smooth strip). */
-export function troughProfile(): PP[] {
+export function troughProfile(fine = true): PP[] {
   const { innerHalf, outerHalf, floorRadius: R } = TROUGH;
   const thetaMax = Math.asin(innerHalf / R);
-  const Nh = 6;
+  const Nh = fine ? 6 : 3;
   const half: PP[] = [];
   for (let k = 0; k <= Nh; k++) {
     const th = (thetaMax * k) / Nh;
@@ -35,7 +35,7 @@ export function troughProfile(): PP[] {
   const cr = (outerHalf - innerHalf) / 2;
   const cv = vi + LIP_RISE;
   // Rounded lip: a half circle from the inner wall over the top to the outer wall.
-  const CAP = 6;
+  const CAP = fine ? 6 : 3;
   for (let k = 0; k <= CAP; k++) {
     const a = Math.PI - (Math.PI * k) / CAP;
     half.push({ u: cu + cr * Math.cos(a), v: cv + cr * Math.sin(a), bottom: false, shade: 1.04 });
@@ -49,8 +49,39 @@ export function troughProfile(): PP[] {
   return [...left, ...half];
 }
 
-export function roundTroughGeometry(points: readonly Vec3[], plateTop: number): BufferGeometry {
-  const prof = troughProfile();
+/** Douglas-Peucker: drop points within `tol` of the line between kept neighbours; ends always stay. */
+export function simplifyPath(pts: readonly Vec3[], tol: number): Vec3[] {
+  const keep = new Array<boolean>(pts.length).fill(false);
+  keep[0] = keep[pts.length - 1] = true;
+  const dist = (p: Vec3, a: Vec3, c: Vec3): number => {
+    const ux = c.x - a.x, uy = c.y - a.y, uz = c.z - a.z;
+    const vx = p.x - a.x, vy = p.y - a.y, vz = p.z - a.z;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    return Math.hypot(cx, cy, cz) / (Math.hypot(ux, uy, uz) || 1);
+  };
+  const rec = (i0: number, i1: number): void => {
+    let worst = -1;
+    let at = -1;
+    for (let i = i0 + 1; i < i1; i++) {
+      const d = dist(pts[i]!, pts[i0]!, pts[i1]!);
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (at >= 0 && worst > tol) {
+      keep[at] = true;
+      rec(i0, at);
+      rec(at, i1);
+    }
+  };
+  if (pts.length > 2) rec(0, pts.length - 1);
+  return pts.filter((_, i) => keep[i]);
+}
+
+export function roundTroughGeometry(allPoints: readonly Vec3[], plateTop: number, fine = true): BufferGeometry {
+  const points = simplifyPath(allPoints, 0.006);
+  const prof = troughProfile(fine);
   const depth = points.map((p) => Math.max(TROUGH.minDepth, p.y - plateTop));
   const lx: number[] = [];
   const lz: number[] = [];

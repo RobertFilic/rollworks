@@ -32,18 +32,18 @@ export class RunFx {
         const a = -Math.PI / 6 + (pl ? pl.rot : 0) * (Math.PI / 3);
         const dx = Math.cos(a);
         const dz = Math.sin(a);
-        gs.particles.smoke(p.x + dx * 0.5, p.y + 0.12, p.z + dz * 0.5, dx, dz);
+        gs.particles.smoke(p.x + dx * 0.5, p.y + 0.12, p.z + dz * 0.5, dx, dz, calm, gs.towardCamera());
         break;
       }
       case 'shake':
-        if (!calm && !this.lowQuality()) this.shake.kick(ev.kind === 'hit-wall' ? 0.07 : 0.045);
+        if (!calm && !this.lowQuality()) this.shake.kick(ev.kind === 'hit-wall' ? 0.07 : 0.075);
         break;
       case 'slowmo':
         this.slow.trigger();
         break;
       case 'tramp-rebound':
         gs.pulseMachine(ev.pieceId, 'bounce');
-        gs.particles.dust(p.x, p.y - MARBLE_RADIUS, p.z, 0.7);
+        gs.particles.boing(p.x, p.y - MARBLE_RADIUS, p.z);
         break;
       case 'lift-spin':
         gs.setLiftBusy(ev.pieceId, true);

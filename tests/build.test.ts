@@ -6,7 +6,7 @@ import { levelSetup, SANDBOX } from '../src/build/sandbox';
 import { LEVELS, starsFor } from '../src/levels';
 import { bestStars, recordStars } from '../src/ui/progress';
 import { formatHash, parseHash, parseParams, settingsSuffix } from '../src/ui/route';
-import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples, usesPost } from '../src/render/settings';
+import { AdaptiveTier, ADAPT_SETTLE_MS, ADAPT_WINDOW_MS, phoneDefault, pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples, usesPost } from '../src/render/settings';
 import { ELEVATION, fitTight, fitView, MAX_TIGHT_ELEVATION } from '../src/camera/isoCamera';
 import { MOODS, moodForWorld } from '../src/render/mood';
 import { boardOutline, buildIslandGeometry } from '../src/render/island';
@@ -544,8 +544,8 @@ describe('look and quality settings', () => {
   });
   it('classic keeps today settings in every tier', () => {
     for (const q of ['low', 'medium', 'high'] as const) expect(qualitySettings('classic', q)).toEqual({ maxPixelRatio: 2, shadowSize: 1024 });
-    expect(qualitySettings('next', 'low')).toEqual({ maxPixelRatio: 1, shadowSize: 0 });
-    expect(qualitySettings('next', 'medium')).toEqual({ maxPixelRatio: 1.5, shadowSize: 1024 });
+    expect(qualitySettings('next', 'low')).toEqual({ maxPixelRatio: 1.25, shadowSize: 0 });
+    expect(qualitySettings('next', 'medium')).toEqual({ maxPixelRatio: 1.75, shadowSize: 1024 });
     expect(qualitySettings('next', 'high')).toEqual({ maxPixelRatio: 2, shadowSize: 2048 });
   });
 });
@@ -636,13 +636,27 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
       for (const path of pieceDef(type).paths) {
         const g = roundTroughGeometry(path.points, -0.04);
         const pos = g.getAttribute('position');
-        // Every path point has a floor vertex on it.
-        for (const p of path.points.filter((_, i) => i % 8 === 0)) {
-          let found = false;
-          for (let i = 0; i < pos.count && !found; i++) {
-            found = near(pos.getX(i), p.x) && near(pos.getY(i), p.y) && near(pos.getZ(i), p.z);
-          }
-          expect(found, `${type} floor on path`).toBe(true);
+        // Collinear points are dropped (fewer triangles), so every path point must lie on the polyline of
+        // floor vertices (the profile's lowest point, one per kept path point), and the ends are kept.
+        const n = prof.length;
+        const k0 = prof.findIndex((q) => near(q.u, 0) && near(q.v, 0) && !q.bottom);
+        // vertices = m * n (top strip) + 2m (underside) + 2n (end caps)
+        const m = (pos.count - 2 * n) / (n + 2);
+        expect(Number.isInteger(m)).toBe(true);
+        const floor: number[][] = [];
+        for (let i = 0; i < m; i++) floor.push([pos.getX(i * n + k0), pos.getY(i * n + k0), pos.getZ(i * n + k0)]);
+        expect(floor.length).toBeGreaterThanOrEqual(2);
+        expect(floor.length).toBeLessThanOrEqual(path.points.length);
+        const dist = (p: { x: number; y: number; z: number }, a: number[], b: number[]): number => {
+          const ux = b[0]! - a[0]!, uy = b[1]! - a[1]!, uz = b[2]! - a[2]!;
+          const len2 = ux * ux + uy * uy + uz * uz || 1;
+          const t = Math.min(1, Math.max(0, ((p.x - a[0]!) * ux + (p.y - a[1]!) * uy + (p.z - a[2]!) * uz) / len2));
+          return Math.hypot(a[0]! + ux * t - p.x, a[1]! + uy * t - p.y, a[2]! + uz * t - p.z);
+        };
+        for (const p of path.points) {
+          let best = Infinity;
+          for (let i = 0; i + 1 < floor.length; i++) best = Math.min(best, dist(p, floor[i]!, floor[i + 1]!));
+          expect(best, `${type} floor on path`).toBeLessThan(0.008);
         }
         expect(g.getAttribute('color').count).toBe(pos.count);
         g.dispose();
@@ -735,12 +749,12 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     f.dispose();
   });
 
-  it('glass marble: transmission and IOR 1.5 with a swirl core on medium/high; reflective sphere without transmission on low', async () => {
+  it('glass marble: clear shell over a swirl core on medium/high, never transmissive (it re-draws the scene); reflective sphere on low', async () => {
     const { buildNextMarble } = await import('../src/render/marbleNext');
     const hi = buildNextMarble('high', null);
     const m = hi.material as import('three').MeshPhysicalMaterial;
-    expect(m.transmission).toBeGreaterThan(0);
-    expect(m.ior).toBe(1.5);
+    expect(m.transmission ?? 0).toBe(0);
+    expect(m.transparent).toBe(true);
     expect(hi.core).not.toBeNull();
     hi.dispose();
     const lo = buildNextMarble('low', null);
@@ -962,5 +976,69 @@ describe('build and camera curves', () => {
     for (let i = 0; i < 120; i++) sh.update(1 / 60);
     expect(sh.active).toBe(false);
     expect([sh.x, sh.y]).toEqual([0, 0]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Scope 5: adaptive quality and the phone default
+// ---------------------------------------------------------------------------
+
+describe('adaptive quality', () => {
+  /** Feed `ms` of frames of `dt` each; returns every tier change it reported. */
+  const feed = (a: AdaptiveTier, dt: number, ms: number): string[] => {
+    const out: string[] = [];
+    for (let t = 0; t < ms; t += dt) {
+      const r = a.push(dt);
+      if (r) out.push(r);
+    }
+    return out;
+  };
+  const settleAndWindow = ADAPT_SETTLE_MS + ADAPT_WINDOW_MS + 100;
+
+  it('keeps the tier while frames are fast', () => {
+    const a = new AdaptiveTier('high');
+    expect(feed(a, 16.7, 20000)).toEqual([]);
+    expect(a.tier).toBe('high');
+  });
+
+  it('drops one tier after ~2 s of slow frames, then again, and stops at low', () => {
+    const a = new AdaptiveTier('high');
+    expect(feed(a, 26, settleAndWindow)).toEqual(['medium']);
+    expect(a.drops).toBe(1);
+    expect(feed(a, 26, settleAndWindow)).toEqual(['low']);
+    expect(feed(a, 40, 20000)).toEqual([]);
+    expect(a.tier).toBe('low');
+    expect(a.drops).toBe(2);
+  });
+
+  it('does not drop on a short hitch, and ignores tab-switch gaps', () => {
+    const a = new AdaptiveTier('medium');
+    feed(a, 16.7, ADAPT_SETTLE_MS + 500);
+    feed(a, 60, 300); // a short hiccup
+    expect(feed(a, 16.7, 6000)).toEqual([]);
+    expect(a.push(5000)).toBeNull(); // tab was hidden for 5 s
+    expect(a.tier).toBe('medium');
+  });
+
+  it('never goes up, even when frames get fast again', () => {
+    const a = new AdaptiveTier('medium');
+    expect(feed(a, 30, settleAndWindow)).toEqual(['low']);
+    expect(feed(a, 8, 30000)).toEqual([]);
+    expect(a.tier).toBe('low');
+  });
+
+  it('waits for the rebuild to settle after a drop before judging again', () => {
+    const a = new AdaptiveTier('high');
+    feed(a, 30, settleAndWindow);
+    // Within the settle time slow frames are not counted.
+    expect(feed(a, 30, ADAPT_SETTLE_MS - 100)).toEqual([]);
+  });
+
+  it('phones (finger + small screen) start at medium; tablets and desktops are measured', () => {
+    expect(phoneDefault({ coarsePointer: true, shortSide: 390 })).toBe('medium');
+    expect(phoneDefault({ coarsePointer: true, shortSide: 430 })).toBe('medium');
+    expect(phoneDefault({ coarsePointer: true, shortSide: 820 })).toBeNull();
+    expect(phoneDefault({ coarsePointer: false, shortSide: 390 })).toBeNull();
+    expect(phoneDefault({ coarsePointer: false, shortSide: 1080 })).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * The glass marble of the 'next' look. Medium/high: a transmissive glass sphere (IOR 1.5) around a
+ * The glass marble of the 'next' look. Medium/high: a clear glass shell (no transmission pass) around a
  * smaller opaque core with a twisted colour swirl, like a classic toy marble. Low: one
  * env-map-reflective sphere carrying the swirl, with a fresnel rim, no transmission.
  */
@@ -8,7 +8,6 @@ import {
   CanvasTexture,
   MeshBasicMaterial,
   Mesh,
-  MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
   SphereGeometry,
@@ -78,21 +77,21 @@ export interface NextMarble {
 }
 
 /** Add a soft fresnel rim to a standard material (cheap: one pow in the fragment shader). */
-function addRim(m: MeshStandardMaterial): void {
+function addRim(m: MeshStandardMaterial, power = 2.6, strength = 0.55): void {
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
-       float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.6);
-       totalEmissiveRadiance += vec3(0.75, 0.9, 1.0) * rim * 0.55;`,
+       float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), ${power.toFixed(2)});
+       totalEmissiveRadiance += vec3(0.75, 0.9, 1.0) * rim * ${strength.toFixed(2)};`,
     );
   };
-  m.customProgramCacheKey = () => 'marble-rim';
+  m.customProgramCacheKey = () => `marble-rim-${power}-${strength}`;
 }
 
 export function buildNextMarble(quality: Quality, env: Texture | null): NextMarble {
   const swirl = swirlTexture();
-  const hullGeo = new SphereGeometry(MARBLE_RADIUS * 1.16, 20, 14);
+  const hullGeo = new SphereGeometry(MARBLE_RADIUS * 1.16, 16, 12);
   const hullMat = new MeshBasicMaterial({ color: 0x0b1840, side: BackSide, transparent: true, opacity: 0.8, depthWrite: false });
   const outline = new Mesh(hullGeo, hullMat);
   const disposeHull = (): void => {
@@ -123,21 +122,24 @@ export function buildNextMarble(quality: Quality, env: Texture | null): NextMarb
       },
     };
   }
-  const geometry = new SphereGeometry(MARBLE_RADIUS, 32, 20);
-  const material = new MeshPhysicalMaterial({
+  // Glass shell without transmission: a transmissive material makes three draw the whole opaque
+  // scene a second time into an offscreen target (it doubled draw calls and triangles on phones).
+  // At marble size the look is the same: a clear shell with bright reflections over the swirl core.
+  const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
+  const material = new MeshStandardMaterial({
     color: 0xffffff,
-    transmission: 1,
-    thickness: MARBLE_RADIUS * 0.4,
-    ior: 1.5,
-    roughness: 0.03,
+    transparent: true,
+    // Kept faint so the cherry core shows through: a brighter shell washed the marble out to
+    // pale pink at phone size. The rim is confined to the very edge for the same reason.
+    opacity: 0.1,
+    roughness: 0.04,
     metalness: 0,
-    specularIntensity: 1,
-    attenuationColor: 0xffffff,
-    attenuationDistance: 10,
     envMap: env,
     envMapIntensity: 0.9,
+    depthWrite: false,
   });
-  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.94, 24, 16);
+  addRim(material, 4.5, 0.4);
+  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.94, 20, 14);
   const coreMat = new MeshStandardMaterial({
     color: swirl ? 0xffffff : 0xff4d4d,
     map: swirl,

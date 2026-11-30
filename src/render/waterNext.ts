@@ -7,7 +7,7 @@
  *  - low: the same discs at low density with vertex colours (deep centre, pale shore, foam on
  *    land-facing edges) and the old scrolling texture. No per-pixel waves.
  */
-import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial, Vector2, type Texture } from 'three';
+import { BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector2, type Texture } from 'three';
 import { sideAngle } from '../core/hex';
 import type { Side } from '../core/types';
 
@@ -85,6 +85,7 @@ export function waterGeometry(hexes: readonly WaterHex[], y: number, rings: numb
   const nrm: number[] = [];
   const col: number[] = [];
   const loc: number[] = [];
+  const uv: number[] = [];
   const landA: number[] = [];
   const landB: number[] = [];
   const idx: number[] = [];
@@ -100,6 +101,7 @@ export function waterGeometry(hexes: readonly WaterHex[], y: number, rings: numb
       pos.push(h.x + lx, y, h.z + lz);
       nrm.push(0, 1, 0);
       loc.push(lx / WATER_R, lz / WATER_R);
+      uv.push((h.x + lx) * 0.42, (h.z + lz) * 0.42);
       const L = (i: number): number => (h.land[((i % 6) + 6) % 6] ? 1 : 0);
       landA.push(L(0), L(1), L(2));
       landB.push(L(3), L(4), L(5));
@@ -123,6 +125,7 @@ export function waterGeometry(hexes: readonly WaterHex[], y: number, rings: numb
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
   g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.setAttribute('aLocal', new Float32BufferAttribute(loc, 2));
   g.setAttribute('aLandA', new Float32BufferAttribute(landA, 3));
   g.setAttribute('aLandB', new Float32BufferAttribute(landB, 3));
@@ -161,6 +164,8 @@ export function richWaterMaterial(): RichWater {
     opacity: 1,
     depthWrite: false,
   });
+  // Wave phases are large numbers: never let a phone fall back to mediump in this shader.
+  material.precision = 'highp';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
     shader.uniforms.uDeep = { value: new Color(DEEP) };
@@ -180,7 +185,7 @@ export function richWaterMaterial(): RichWater {
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vLocal = aLocal; vLandA = aLandA; vLandB = aLandB; vW = position.xz;
-         transformed.y += waveH(position.xz, uTime) * 0.011;`,
+         transformed.y += waveH(position.xz, uTime) * 0.016;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -199,13 +204,20 @@ export function richWaterMaterial(): RichWater {
          for (int i = 0; i < 6; i++) {
            float land = i < 3 ? vLandA[i] : vLandB[i - 3];
            float d = 0.866 - dot(vLocal, uN[i]);
-           d += 0.03 * sin(vW.x * 17.0 + uTime * 1.4 + float(i)) * sin(vW.y * 15.0 - uTime * 1.1);
+           d += 0.022 * (sin(dot(vW, vec2(13.0, 9.0)) + uTime * 1.4 + float(i)) + sin(dot(vW, vec2(-8.0, 12.0)) - uTime * 1.1));
            foam = max(foam, land * (1.0 - smoothstep(0.02, 0.12, d)));
            shore = max(shore, land * (1.0 - smoothstep(0.0, 0.5, d)));
          }
-         float shimmer = 0.5 + 0.5 * sin(vW.x * 9.0 + uTime * 0.8) * sin(vW.y * 8.0 - uTime * 0.6);
+         // Gentle wave crests: thin, slightly wavy light lines drifting across the pond (two layers
+         // at different angles). Lines, not blobs: they stay readable at phone size, and unlike a
+         // product of sines they never form a checkerboard.
+         float c1 = sin(dot(vW, vec2(6.4, 3.6)) + 0.7 * sin(dot(vW, vec2(-3.1, 5.2)) + uTime * 0.7) + uTime * 1.2);
+         float c2 = sin(dot(vW, vec2(-4.6, 5.8)) + 0.8 * sin(dot(vW, vec2(4.0, 2.4)) - uTime * 0.6) - uTime * 0.9);
+         float crest = smoothstep(0.80, 0.97, c1) * 0.8 + smoothstep(0.90, 0.99, c2) * 0.28;
+         float wh = waveH(vW * 0.9, uTime) * 0.5 + 0.5;
          vec3 wcol = mix(uDeep, uShallow, shore * 0.85);
-         wcol += 0.05 * shimmer;
+         wcol = mix(wcol, uShallow, 0.18 * (1.0 - wh));
+         wcol += vec3(0.13, 0.15, 0.15) * crest;
          wcol = mix(wcol, uFoam, foam * 0.92);
          diffuseColor.rgb = wcol;
          diffuseColor.a = max(mix(0.92, 0.66, shore), foam * 0.95);`,
@@ -214,12 +226,52 @@ export function richWaterMaterial(): RichWater {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          vec2 gr = waveGrad(vW, uTime);
-         vec3 nW = normalize(vec3(-gr.x * 0.022, 1.0, -gr.y * 0.022));
+         vec3 nW = normalize(vec3(-gr.x * 0.05, 1.0, -gr.y * 0.05));
          normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`,
       );
   };
   material.customProgramCacheKey = () => 'water-rich';
   return { material, time };
+}
+
+/**
+ * Low tier: a seamless 128 px tile of wavy light lines on a soft blue, multiplied with the vertex
+ * colours and slowly scrolled. Mipmapped, repeat-wrapped, anisotropic-friendly.
+ */
+export function waveLinesTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#c2daf7';
+  g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const line = (y0: number, amp: number, phase: number, width: number, alpha: number): void => {
+    g.strokeStyle = `rgba(255,255,255,${alpha})`;
+    g.lineWidth = width;
+    // y0 +/- S wraps vertically so the tile repeats without a seam.
+    for (const dy of [-S, 0, S]) {
+      g.beginPath();
+      for (let x = -4; x <= S + 4; x += 4) {
+        const y = y0 + dy + amp * Math.sin((x / S) * Math.PI * 2 + phase);
+        if (x === -4) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  };
+  line(24, 7, 0, 6, 0.95);
+  line(88, 7, 2.2, 6, 0.95);
+  line(56, 6, 4.0, 4, 0.55);
+  line(120, 6, 1.0, 4, 0.55);
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }
 
 /** Water for the low tier: vertex colours plus the old scrolling texture. */

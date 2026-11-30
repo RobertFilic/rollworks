@@ -200,6 +200,8 @@ export class MarbleView {
       this.nextMarble = null;
     }
     this.nextQuality = want;
+    // 'next': the soft blob under the marble is its shadow (one draw less in the shadow pass).
+    this.marble.castShadow = !want;
     if (want && !this.eyes) {
       this.eyes = new MarbleEyes();
       this.group.add(this.eyes.group);

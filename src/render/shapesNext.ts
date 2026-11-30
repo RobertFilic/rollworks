@@ -37,7 +37,7 @@ export function roundedHexShape(radius: number, round = 0.12): Shape {
  * A soft-edged hex slab spanning y in [y0, y0 + depth]: rounded corners and a small bevel on
  * the top and bottom edges. Optional round `hole` straight through (also softly bevelled).
  */
-export function bevelPlate(radius: number, y0: number, depth: number, hole = 0): BufferGeometry {
+export function bevelPlate(radius: number, y0: number, depth: number, hole = 0, fine = true): BufferGeometry {
   const shape = roundedHexShape(radius, 0.1);
   if (hole > 0) {
     const p = new Path();
@@ -51,8 +51,8 @@ export function bevelPlate(radius: number, y0: number, depth: number, hole = 0):
     bevelThickness: bt,
     bevelSize: bt,
     bevelOffset: -bt,
-    bevelSegments: 3,
-    curveSegments: 5,
+    bevelSegments: fine ? 3 : 1,
+    curveSegments: fine ? 5 : 3,
   });
   g.rotateX(-Math.PI / 2);
   g.translate(0, y0 + bt, 0);

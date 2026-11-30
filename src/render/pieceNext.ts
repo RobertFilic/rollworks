@@ -9,6 +9,8 @@
  */
 import {
   BufferGeometry,
+  Float32BufferAttribute,
+  type Object3D,
   CatmullRomCurve3,
   Color,
   ConeGeometry,
@@ -27,6 +29,7 @@ import {
   Vector3,
   type Texture,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LEVEL_HEIGHT, MARBLE_RADIUS } from '../core/constants';
 import { sideAngle } from '../core/hex';
 import type { PathDef, PieceType } from '../core/types';
@@ -52,12 +55,15 @@ export class NextPieces {
   private readonly geos = new Map<string, BufferGeometry>();
   private readonly mats = new Map<string, Material>();
   private readonly rich: boolean;
+  /** Fine bevels and trough profiles on high only. */
+  private readonly fine: boolean;
 
   constructor(
     readonly quality: Quality,
     private readonly env: Texture | null,
   ) {
     this.rich = quality !== 'low';
+    this.fine = quality === 'high';
   }
 
   /** Parts of the piece being built (create() hands them to the view). */
@@ -87,18 +93,25 @@ export class NextPieces {
       add(this.geo('goal-cup', () => goalCup(this.seg(32))), mat('toy', 0xffffff, { vc: true }));
       add(this.geo('goal-rim', () => new TorusGeometry(GOAL_HOLE + 0.045, 0.05, 10, this.seg(40)).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, PLATE_TOP + 0.015, 0);
     } else {
-      add(this.geo('plate', () => bevelPlate(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH)), plateMat);
+      add(this.geo('plate', () => bevelPlate(PLATE_RADIUS, PLATE_BOTTOM, PLATE_DEPTH, 0, this.fine)), plateMat);
       if (type === 'trampoline') this.addTrampoline(add, mat, body);
       else if (type === 'lift') this.addLift(add, mat, def.paths[0]!, troughMat, body);
       else {
         def.paths.forEach((path, i) => {
-          add(this.geo(`${type}-trough-${i}`, () => roundTroughGeometry(path.points, PLATE_TOP)), troughMat);
+          add(this.geo(`${type}-trough-${i}`, () => roundTroughGeometry(path.points, PLATE_TOP, this.fine)), troughMat);
         });
       }
       if (type === 'start') this.addTower(add, mat, body);
       if (type === 'cannon') this.addCannon(group, mat, solid);
       if (type === 'catcher') this.addCatcher(add, mat, body, troughMat);
     }
+
+    const keep = new Set<Object3D>();
+    if (parts.barrel) keep.add(parts.barrel);
+    for (const o of [...(parts.pad ?? []), ...(parts.spirals ?? []), ...(parts.rim ? [parts.rim] : [])]) keep.add(o);
+    this.bake(group, 'root', type, variant, keep);
+    // The barrel turns as one: its own parts merge in its frame.
+    if (parts.barrel) this.bake(parts.barrel, 'barrel', type, variant, new Set());
 
     // Pillar: shaft + rounded collar under the plate + a little foot on the ground.
     const pillar = new Group();
@@ -108,10 +121,8 @@ export class NextPieces {
     const shaft = new Mesh(this.geo('pillar-shaft', () => pillarShaft(PILLAR_R)), pm);
     const collar = new Mesh(this.geo('pillar-collar', () => pillarCollar(PILLAR_R)), pm);
     const foot = new Mesh(this.geo('pillar-foot', () => pillarFoot(PILLAR_R)), pm);
-    for (const m of [shaft, collar, foot]) {
-      m.castShadow = solid;
-      pillar.add(m);
-    }
+    shaft.castShadow = solid;
+    for (const m of [shaft, collar, foot]) pillar.add(m);
     group.add(pillar);
 
     return {
@@ -135,8 +146,8 @@ export class NextPieces {
     while (centred(i1 - 1)) i1--;
     const top = LIFT_RISE * LEVEL_HEIGHT;
     const tubeH = top + 0.45;
-    add(this.geo('lift-in', () => roundTroughGeometry(pts.slice(0, i0 + 1), PLATE_TOP)), troughMat);
-    add(this.geo('lift-out', () => roundTroughGeometry(pts.slice(i1), top - 0.3)), troughMat);
+    add(this.geo('lift-in', () => roundTroughGeometry(pts.slice(0, i0 + 1), PLATE_TOP, this.fine)), troughMat);
+    add(this.geo('lift-out', () => roundTroughGeometry(pts.slice(i1), top - 0.3, this.fine)), troughMat);
     add(
       this.geo('lift-hub', () =>
         lathe(
@@ -162,7 +173,7 @@ export class NextPieces {
         const a = (k / n) * turns * Math.PI * 2;
         c.push(new Vector3(Math.cos(a) * 0.29, 0.1 + (top + 0.1) * (k / n), Math.sin(a) * 0.29));
       }
-      return new TubeGeometry(new CatmullRomCurve3(c), this.rich ? 96 : 64, 0.05, 6, false);
+      return new TubeGeometry(new CatmullRomCurve3(c), this.quality === 'high' ? 72 : this.quality === 'medium' ? 56 : 40, 0.05, 6, false);
     });
     const s1 = add(spiral, mat('glow', 0xff8a1f));
     const s2 = add(spiral, mat('glow', 0xffe14a));
@@ -291,7 +302,7 @@ export class NextPieces {
         const a = (k / n) * 4 * Math.PI * 2;
         c.push(new Vector3(Math.cos(a) * 0.06, (k / n) * h, Math.sin(a) * 0.06));
       }
-      return new TubeGeometry(new CatmullRomCurve3(c), this.rich ? 48 : 32, 0.024, 5, false);
+      return new TubeGeometry(new CatmullRomCurve3(c), this.quality === 'high' ? 32 : 20, 0.024, 4, false);
     });
     const springMat = mat('gold', 0xdfe6f5);
     for (let i = 0; i < 8; i++) {
@@ -319,7 +330,7 @@ export class NextPieces {
 
   /** Catcher: a funnel with a rounded rim lip and a dark throat, plus the out-trough. */
   private addCatcher(add: AddFn, mat: MatFn, body: number, troughMat: Material): void {
-    add(this.geo('catcher-troughs', () => roundTroughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP)), troughMat);
+    add(this.geo('catcher-troughs', () => roundTroughGeometry(pieceDef('catcher').paths[0]!.points, PLATE_TOP, this.fine)), troughMat);
     add(this.geo('catcher-funnel', () => funnelGeometry(this.seg(40))), mat('toy', 0xffffff, { vc: true }));
     this.parts.rim = add(this.geo('catcher-rim', () => new TorusGeometry(CATCHER_RADIUS + 0.03, 0.05, 12, 40).rotateX(Math.PI / 2).translate(0, CATCHER_MOUTH + 0.005, 0)), mat('toy', lighten(body, 0.45)));
   }
@@ -365,7 +376,78 @@ export class NextPieces {
 
   /** Radial segments: full on medium/high, about two thirds on low. */
   private seg(n: number): number {
-    return this.rich ? n : Math.round(n * 0.65);
+    const f = this.quality === 'high' ? 1 : this.quality === 'medium' ? 0.75 : 0.55;
+    return Math.max(8, Math.round(n * f));
+  }
+
+  /**
+   * Merge the static meshes under `parent` (not the ones in `keep`, which animate) so a piece costs
+   * a handful of draw calls instead of one per decoration. Meshes are grouped by finish; their
+   * colours are baked into vertex colours, so toy plastic of any colour is one mesh. Merged
+   * geometry is cached per piece type and shared by every piece (and every variant) of it.
+   */
+  private bake(parent: Object3D, slot: string, type: PieceType, variant: PieceVariant, keep: ReadonlySet<Object3D>): void {
+    const solid = variant === 'solid';
+    const buckets = new Map<string, { meshes: Mesh[]; mat: Material; cast: boolean }>();
+    for (const child of [...parent.children]) {
+      if (keep.has(child)) continue;
+      if (child.type === 'Group') {
+        this.bake(child, `${slot}/${child.name || buckets.size}`, type, variant, keep);
+        continue;
+      }
+      const mesh = child as Mesh;
+      const info = (mesh.material as Material).userData.bake as { finish: Finish; color: number; vc: boolean; front: boolean } | undefined;
+      if (!mesh.isMesh || !info) continue;
+      const flat = info.finish === 'glow' || info.finish === 'glass';
+      const key = flat ? `${info.finish}|${info.color}` : info.finish;
+      let b = buckets.get(key);
+      if (!b) {
+        const mat = flat ? (mesh.material as Material) : this.material(info.finish, 0xffffff, variant, { vc: true });
+        // Shadow casters are kept few (each is a draw in the shadow pass): the plate and trough, and the
+        // barrel. Small decorations (wheels, balls, springs, tower) don't need to throw shadows.
+        const cast = solid && (slot === 'barrel' ? info.finish !== 'dark' : info.finish === 'toy' || info.finish === 'wood');
+        b = { meshes: [], mat, cast };
+        buckets.set(key, b);
+      }
+      b.meshes.push(mesh);
+    }
+    for (const [key, b] of buckets) {
+      const cacheKey = `merged|${type}|${slot}|${key}|${variant === 'bad' ? 'bad' : 'col'}`;
+      let g = this.geos.get(cacheKey);
+      if (!g) {
+        const parts: BufferGeometry[] = [];
+        const tint = new Color();
+        for (const mesh of b.meshes) {
+          const info = (mesh.material as Material).userData.bake as { finish: Finish; color: number; vc: boolean };
+          let pg = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+          mesh.updateMatrix();
+          pg.applyMatrix4(mesh.matrix);
+          pg.deleteAttribute('uv');
+          const n = pg.getAttribute('position').count;
+          const col = new Float32Array(n * 3);
+          const flat = info.finish === 'glow' || info.finish === 'glass';
+          // 'bad' variants are tinted by the material colour instead.
+          tint.setHex(flat || variant === 'bad' ? 0xffffff : info.color);
+          const src = info.vc ? pg.getAttribute('color') : null;
+          for (let i = 0; i < n; i++) {
+            col[i * 3] = tint.r * (src ? src.getX(i) : 1);
+            col[i * 3 + 1] = tint.g * (src ? src.getY(i) : 1);
+            col[i * 3 + 2] = tint.b * (src ? src.getZ(i) : 1);
+          }
+          pg.setAttribute('color', new Float32BufferAttribute(col, 3));
+          if (!pg.getAttribute('normal')) pg.computeVertexNormals();
+          parts.push(pg);
+        }
+        g = mergeGeometries(parts, false) ?? parts[0]!;
+        if (g !== parts[0]) parts.forEach((q) => q.dispose());
+        this.geos.set(cacheKey, g);
+      }
+      const merged = new Mesh(g, b.mat);
+      merged.castShadow = b.cast;
+      merged.receiveShadow = solid;
+      for (const m of b.meshes) parent.remove(m);
+      parent.add(merged);
+    }
   }
 
   private geo(key: string, make: () => BufferGeometry): BufferGeometry {
@@ -422,6 +504,7 @@ export class NextPieces {
       m.opacity = variant === 'bad' ? 0.55 : 0.6;
       m.depthWrite = false;
     }
+    m.userData.bake = { finish, color: c, vc: opts?.vc ?? false, front: !!(opts?.front && variant === 'solid') };
     this.mats.set(id, m);
     return m;
   }

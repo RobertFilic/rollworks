@@ -25,8 +25,8 @@ import { hexPrism } from './hexShape';
 import type { Mood } from './mood';
 import type { Quality } from './settings';
 import { hillGeometry, pitGeometry, wallGeometry } from './terrainNext';
-import { lowWaterMaterial, richWaterMaterial, waterGeometry, type RichWater, type WaterHex } from './waterNext';
-import { TILE_TOP, waterTexture } from './boardMesh';
+import { lowWaterMaterial, richWaterMaterial, waterGeometry, waveLinesTexture, type RichWater, type WaterHex } from './waterNext';
+import { TILE_TOP } from './boardMesh';
 
 /** What the scene needs from a ground mesh (classic BoardMesh and this one both fit). */
 export interface BoardView {
@@ -290,7 +290,7 @@ export class NextBoardMesh implements BoardView {
       this.geos.push(g);
       this.mats.push(m);
     }
-    this.waterMap = waterHexes.length && quality === 'low' ? waterTexture() : null;
+    this.waterMap = waterHexes.length && quality === 'low' ? waveLinesTexture() : null;
     if (waterHexes.length) {
       const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 2 : 5);
       if (quality === 'low') {
