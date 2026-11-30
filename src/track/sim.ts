@@ -9,6 +9,7 @@
 import { GRAVITY, LEVEL_HEIGHT, MARBLE_RADIUS, SIM_DT, SIM_MAX_TICKS, VOID_DEPTH, WATER_LEVEL } from '../core/constants';
 import { hexDistance, hexKey, localToWorld, rotateVec, worldToHex } from '../core/hex';
 import type {
+  Bell,
   Layout,
   MarbleMode,
   MarbleState,
@@ -161,6 +162,14 @@ export class Simulation {
   private readonly trail: Vec3[] = [];
   private readonly events: SimEvent[] = [];
 
+  // Bells: indices into layout.bells per hex, the tune to play, and progress through it.
+  private readonly bells: readonly Bell[];
+  private readonly bellsByHex = new Map<string, number[]>();
+  private readonly melody: readonly number[];
+  private melodyPos = 0;
+  /** Hex the marble was over last tick, so a bell rings once per visit. */
+  private lastHexKey: string | null = null;
+
   private tick = 0;
   private mode: MarbleMode = 'air';
   private result: SimOutcome = 'running';
@@ -193,6 +202,14 @@ export class Simulation {
     this.maxTicks = options.maxTicks ?? SIM_MAX_TICKS;
     this.board = new Board(layout, this.radius);
     this.hasTerrain = (layout.terrain?.length ?? 0) > 0;
+    this.bells = layout.bells ?? [];
+    this.melody = layout.melody ?? [];
+    this.bells.forEach((b, i) => {
+      const k = hexKey(b);
+      const list = this.bellsByHex.get(k);
+      if (list) list.push(i);
+      else this.bellsByHex.set(k, [i]);
+    });
     for (const p of layout.pieces) {
       const cp = compilePiece(p);
       this.pieces.set(p.id, cp);
@@ -219,6 +236,8 @@ export class Simulation {
       this.emit('enter-piece', startPiece);
     }
     this.trail.push({ ...this.pos });
+    // The marble starts over the start hex; a bell there doesn't ring until it comes back.
+    this.lastHexKey = this.bellsByHex.size > 0 ? hexKey(worldToHex(this.pos.x, this.pos.z)) : null;
   }
 
   get state(): MarbleState {
@@ -257,6 +276,7 @@ export class Simulation {
     this.tick++;
     if (this.mode === 'track') this.stepTrack();
     else this.stepAir();
+    if (this.result === 'running') this.ringBells();
     this.trail.push({ ...this.pos });
     if (this.result === 'running' && this.tick >= this.maxTicks) this.end('timeout', null);
   }
@@ -634,7 +654,29 @@ export class Simulation {
 
   // ---- ending --------------------------------------------------------------
 
+  /** Ring every bell over the hex the marble just moved into. */
+  private ringBells(): void {
+    if (this.bellsByHex.size === 0) return;
+    const k = hexKey(worldToHex(this.pos.x, this.pos.z));
+    if (k === this.lastHexKey) return;
+    this.lastHexKey = k;
+    const list = this.bellsByHex.get(k);
+    if (!list) return;
+    for (const index of list) {
+      if (this.melodyPos < this.melody.length && this.melody[this.melodyPos] === index) this.melodyPos++;
+      this.emit('bell', null, { index, note: this.bells[index]!.note });
+    }
+  }
+
   private end(outcome: Exclude<SimOutcome, 'running'>, reason: MissReason | null, piece: CompiledPiece | null = null): void {
+    if (outcome === 'goal') {
+      // A bell over the goal hex rings as the marble arrives, before the tune is judged.
+      this.ringBells();
+      if (this.melodyPos < this.melody.length) {
+        outcome = 'miss';
+        reason = 'melody';
+      }
+    }
     this.result = outcome;
     this.miss = reason;
     this.mode = 'done';
@@ -643,7 +685,7 @@ export class Simulation {
   }
 
   /** Record an event at the current tick and marble position. */
-  private emit(kind: SimEventKind, piece: CompiledPiece | null): void {
+  private emit(kind: SimEventKind, piece: CompiledPiece | null, bell?: { index: number; note: number }): void {
     const speed =
       this.mode === 'track' ? Math.abs(this.v) : Math.hypot(this.vel.x, this.vel.y, this.vel.z);
     this.events.push({
@@ -653,6 +695,7 @@ export class Simulation {
       pieceType: piece ? piece.placement.type : null,
       pos: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
       speed,
+      ...(bell ? { bell } : {}),
     });
   }
 }
@@ -666,6 +709,8 @@ function endEventKind(outcome: Exclude<SimOutcome, 'running'>, reason: MissReaso
       return 'splash';
     case 'hit-wall':
       return 'hit-wall';
+    case 'melody':
+      return 'wrong-tune';
     case 'rolled-back':
       return 'stuck';
     case 'fell-off':

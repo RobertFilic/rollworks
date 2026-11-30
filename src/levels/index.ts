@@ -35,7 +35,7 @@ export const WORLDS: { id: number; name: { en: string; sl: string } }[] = [
 
 /** The layout the simulation runs: the level's fixed pieces plus what the player placed. */
 export function levelLayout(level: LevelFile, placed: readonly Placement[]): Layout {
-  return { pieces: [...level.fixed, ...placed], terrain: level.terrain };
+  return { pieces: [...level.fixed, ...placed], terrain: level.terrain, bells: level.bells, melody: level.melody };
 }
 
 /** 0 if the marble did not reach the goal; else 3 for ≤ par pieces, 2 for ≤ par + 1, otherwise 1. */
