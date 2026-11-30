@@ -25,7 +25,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 | Q14 | 🟡 | Level editor: review the clickable mockup (Land → Build → Puzzle → Test → Share, link + QR sharing, aim preview for cannons/trampolines) | You | https://claude.ai/artifact/Y9GhGnhmDtcYRSggaB3YLF |
 
-| Q15 | 🔴 | Approve the "New Look" plan: scopes 0–6, two gates (style frame, ship) | You | `docs/plans/new-look.md` |
+| Q15 | 🔴 | Approve the roadmap (M1–M7) and its first milestone, the "New Look" plan (scopes 0–6, two gates) | You | `docs/plans/roadmap.md`, `docs/plans/new-look.md` |
 
 ## Ideas (things you may not have considered)
 

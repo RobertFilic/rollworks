@@ -108,5 +108,6 @@ Director approves making `next` the default.
   says so). Docs, decisions and queue updated.
 
 ## After this plan
-Musical pieces (notes from the event stream) and the follow-cam replay polish, then the level
-editor, then "Save my machine" video export.
+This is milestone M1 of `docs/plans/roadmap.md`, which places all the other ideas: M2 every
+machine plays a song, M3 marble collection and zero-text onboarding, M4 level editor and "Save my
+machine", M5 deeper puzzles and play together, M6 daily puzzle, M7 launch.
