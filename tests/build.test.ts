@@ -511,12 +511,14 @@ describe('look and quality settings', () => {
   });
   it('picks a tier from frame time', () => {
     expect(pickTier(8)).toBe('high');
-    expect(pickTier(12)).toBe('high');
-    expect(pickTier(12.1)).toBe('medium');
-    expect(pickTier(20)).toBe('medium');
-    expect(pickTier(20.1)).toBe('low');
+    expect(pickTier(18)).toBe('high');
+    expect(pickTier(18.1)).toBe('medium');
+    expect(pickTier(26)).toBe('medium');
+    expect(pickTier(26.1)).toBe('low');
     expect(tierFromSamples([10, 10, 14])).toBe('high');
-    expect(tierFromSamples([16.7, 16.7])).toBe('medium');
+    // A phone keeping up with its 60 Hz screen gets high quality.
+    expect(tierFromSamples([16.7, 16.7])).toBe('high');
+    expect(tierFromSamples([22, 24])).toBe('medium');
     expect(tierFromSamples([40, 30])).toBe('low');
     expect(tierFromSamples([])).toBe('medium');
   });

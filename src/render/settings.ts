@@ -26,10 +26,15 @@ export function resolveQuality(hash: string | null, stored: string | null): Qual
   return asQuality(hash) ?? asQuality(stored);
 }
 
-/** Tier from the average frame time in ms: high <= 12, medium <= 20, else low. */
+/**
+ * Tier from the average frame time in ms: high <= 18, medium <= 26, else low.
+ * Frame time is measured with requestAnimationFrame, which is capped by the screen
+ * (16.7 ms on a 60 Hz phone), so a device keeping up with a 60 Hz screen gets 'high'.
+ * Scope 5 retunes this on real devices.
+ */
 export function pickTier(avgMs: number): Quality {
-  if (avgMs <= 12) return 'high';
-  if (avgMs <= 20) return 'medium';
+  if (avgMs <= 18) return 'high';
+  if (avgMs <= 26) return 'medium';
   return 'low';
 }
 

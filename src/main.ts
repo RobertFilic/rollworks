@@ -52,6 +52,11 @@ function boot(): void {
   let playback: Playback | null = null;
   let hover: Hex | null = null;
 
+  let look: Look = resolveLook(parseParams(location.hash).look, loadLook());
+  let quality: Quality = 'medium';
+  let qualityKnown = false;
+  let sampler: TierSampler | null = null;
+
   const ui: GameUI = new GameUI(root, {
     onTool: (tool: Tool) => {
       state.setTool(tool);
@@ -105,10 +110,6 @@ function boot(): void {
   const badge = new PreviewBadge(root);
 
   // Look and quality: hash > remembered > default (quality: measured when unknown).
-  let look: Look = resolveLook(parseParams(location.hash).look, loadLook());
-  let quality: Quality = 'medium';
-  let qualityKnown = false;
-  let sampler: TierSampler | null = null;
 
   function applySettings(): void {
     const params = parseParams(location.hash);
