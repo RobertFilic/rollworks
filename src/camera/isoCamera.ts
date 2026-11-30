@@ -3,6 +3,7 @@
  * board centre in 60° steps with a short eased animation. No free orbit.
  */
 import { OrthographicCamera } from 'three';
+import { corner, hexDistance, hexesInRadius, hexToWorld } from '../core/hex';
 
 export const ELEVATION = (35 * Math.PI) / 180;
 export const ROTATE_MS = 300;
@@ -50,6 +51,87 @@ export function fitView(f: FitInput): FitResult {
   };
 }
 
+/** Highest camera elevation the tight fit may use on tall (portrait) screens. */
+export const MAX_TIGHT_ELEVATION = (48 * Math.PI) / 180;
+
+export interface TightFitInput {
+  width: number;
+  height: number;
+  insets: Insets;
+  /** Hex radius of the board (number of rings), not world units. */
+  hexRadius: number;
+  /** Camera azimuth at rest. */
+  azimuth: number;
+  /** World height above the ground to keep visible (tall pieces and hills). */
+  extraHeight: number;
+}
+
+export interface TightFitResult extends FitResult {
+  elevation: number;
+}
+
+/** Outer corners of the hex patch, ground plane (x, z). */
+function outlinePoints(hexRadius: number): Array<[number, number]> {
+  const pts: Array<[number, number]> = [];
+  for (const h of hexesInRadius(hexRadius)) {
+    if (hexDistance(h, { q: 0, r: 0 }) !== hexRadius) continue;
+    const c = hexToWorld(h);
+    for (let i = 0; i < 6; i++) {
+      const k = corner(i);
+      pts.push([c.x + k.x, c.z + k.z]);
+    }
+  }
+  return pts;
+}
+
+/**
+ * Tight fit for the 'next' look: uses the real hex outline (not its bounding circle), only reserves
+ * extra height above the board, and on tall screens raises the camera a little so the board can
+ * grow into the free height. Free area = between the header and the tray.
+ */
+export function fitTight(f: TightFitInput): TightFitResult {
+  const pts = outlinePoints(f.hexRadius);
+  const sa = Math.sin(f.azimuth);
+  const ca = Math.cos(f.azimuth);
+  const padX = 8;
+  const padY = 6;
+  const freeH = Math.max(f.height - f.insets.top - f.insets.bottom - 2 * padY, 1);
+  const availW = Math.max(f.width - 2 * padX, 1);
+  let sxMax = 0;
+  for (const [x, z] of pts) sxMax = Math.max(sxMax, Math.abs(x * ca - z * sa));
+  const best = { upp: Infinity, e: ELEVATION, top: 0, bottom: 0 };
+  const tries: Array<{ upp: number; e: number; top: number; bottom: number }> = [];
+  for (let deg = 35; deg <= 48; deg++) {
+    const e = (deg * Math.PI) / 180;
+    let syMax = -Infinity;
+    let syMin = Infinity;
+    for (const [x, z] of pts) {
+      const sy = -(x * sa + z * ca) * Math.sin(e);
+      syMax = Math.max(syMax, sy);
+      syMin = Math.min(syMin, sy);
+    }
+    const top = syMax + f.extraHeight * Math.cos(e);
+    const bottom = -syMin + 0.25;
+    const upp = Math.max((2 * (sxMax + 0.1)) / availW, (top + bottom) / freeH);
+    tries.push({ upp, e, top, bottom });
+    if (upp < best.upp) Object.assign(best, { upp, e, top, bottom });
+  }
+  // Height-limited (wide screens): the lowest elevation is within a hair of the best, so heights
+  // read as in classic. Width-limited (portrait): the board cannot grow, so tilt the camera up as
+  // far as the free height allows and the board fills it instead of floating in the middle.
+  let pick = best;
+  for (const t of tries) if (t.upp <= best.upp * 1.01) pick = t;
+  const unitsPerPx = pick.upp;
+  const centreY = (pick.top - pick.bottom) / 2;
+  return {
+    unitsPerPx,
+    halfW: (f.width * unitsPerPx) / 2,
+    halfH: (f.height * unitsPerPx) / 2,
+    shiftY: centreY + ((f.insets.top - f.insets.bottom) / 2) * unitsPerPx,
+    elevation: pick.e,
+  };
+}
+
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 export class IsoCamera {
@@ -64,6 +146,9 @@ export class IsoCamera {
   private height = 1;
   private insets: Insets = { top: 0, bottom: 0 };
   boardRadius: number;
+  /** Hex radius when the tight fit is on ('next' look), else null. */
+  private tightHex: number | null = null;
+  private elevation = ELEVATION;
 
   constructor(boardRadius: number, initialAzimuth = Math.PI / 6 + Math.PI / 2) {
     this.boardRadius = boardRadius + 1;
@@ -104,11 +189,29 @@ export class IsoCamera {
     this.resize(this.width, this.height, this.insets);
   }
 
+  /** Switch the tight fit on (hex radius of the board) or off (null = classic circle fit). */
+  setTight(hexRadius: number | null): void {
+    this.tightHex = hexRadius;
+    this.resize(this.width, this.height, this.insets);
+  }
+
   resize(width: number, height: number, insets: Insets): void {
     this.width = width;
     this.height = height;
     this.insets = insets;
-    const fit = fitView({ width, height, insets, boardRadius: this.boardRadius, extraHeight: 1.5 });
+    let fit: FitResult;
+    if (this.tightHex !== null) {
+      const t = fitTight({ width, height, insets, hexRadius: this.tightHex, azimuth: this.to, extraHeight: 1.5 });
+      this.elevation = t.elevation;
+      fit = t;
+      this.place();
+    } else {
+      if (this.elevation !== ELEVATION) {
+        this.elevation = ELEVATION;
+        this.place();
+      }
+      fit = fitView({ width, height, insets, boardRadius: this.boardRadius, extraHeight: 1.5 });
+    }
     const c = this.camera;
     c.left = -fit.halfW;
     c.right = fit.halfW;
@@ -119,8 +222,8 @@ export class IsoCamera {
 
   private place(): void {
     const c = this.camera;
-    const ce = Math.cos(ELEVATION);
-    c.position.set(Math.sin(this.azimuth) * ce * DISTANCE, Math.sin(ELEVATION) * DISTANCE, Math.cos(this.azimuth) * ce * DISTANCE);
+    const ce = Math.cos(this.elevation);
+    c.position.set(Math.sin(this.azimuth) * ce * DISTANCE, Math.sin(this.elevation) * DISTANCE, Math.cos(this.azimuth) * ce * DISTANCE);
     c.lookAt(0, 0, 0);
     c.updateMatrixWorld();
   }

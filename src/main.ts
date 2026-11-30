@@ -8,6 +8,7 @@ import { hexToWorld } from './core/hex';
 import type { Hex, LevelFile, MissReason } from './core/types';
 import { LEVELS, starsFor } from './levels';
 import { GameScene } from './render/scene';
+import { moodForWorld } from './render/mood';
 import { GameUI, type UiPhase } from './ui/ui';
 import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
@@ -175,6 +176,7 @@ function boot(): void {
       ui.setTray(state);
       ui.setTrayRotation(state.rotation, gs.iso.step);
     });
+    gs.setMood(moodForWorld(lv?.world));
     gs.setBoard(state.radius, state.terrain);
     gs.syncPieces(state.all);
     gs.setActive(null);

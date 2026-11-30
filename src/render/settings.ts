@@ -92,6 +92,11 @@ export function qualitySettings(look: Look, q: Quality): QualitySettings {
   return look === 'classic' ? CLASSIC : NEXT_TIERS[q];
 }
 
+/** Post-processing (tilt-shift, bloom, AA) runs only in the 'next' look and never on 'low'. */
+export function usesPost(look: Look, q: Quality): boolean {
+  return look === 'next' && q !== 'low';
+}
+
 const LOOK_KEY = 'rollworks.look';
 const QUALITY_KEY = 'rollworks.quality';
 

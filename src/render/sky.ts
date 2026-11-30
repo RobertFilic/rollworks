@@ -1,0 +1,172 @@
+/**
+ * Sky and clouds for the 'next' look. The sky is a screen-space gradient triangle (one draw call,
+ * tone-mapped like the scene so it matches with and without post-processing); the clouds are one
+ * instanced low-poly mesh orbiting slowly around and below the island.
+ */
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  ShaderMaterial,
+} from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { MoodDef } from './mood';
+
+const SKY_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = position.xy * 0.5 + 0.5;
+    gl_Position = vec4(position.xy, 0.9999, 1.0);
+  }
+`;
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 top;
+  uniform vec3 mid;
+  uniform vec3 bottom;
+  varying vec2 vUv;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    float t = 1.0 - vUv.y; // 0 at the top of the screen
+    vec3 c = t < 0.5 ? mix(top, mid, smoothstep(0.0, 0.5, t)) : mix(mid, bottom, smoothstep(0.45, 1.0, t));
+    c += (hash(gl_FragCoord.xy) - 0.5) / 255.0; // dither: no banding
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+interface CloudSpec {
+  angle: number;
+  radius: number;
+  y: number;
+  scale: number;
+  /** rad/s */
+  speed: number;
+  /** Squash of x vs z so clouds are not all round. */
+  stretch: number;
+}
+
+/** Overall cloud size: small enough to frame the island, never to compete with the tiles. */
+const CLOUD_SIZE = 0.72;
+
+/** Hand-placed so the composition is stable: a ring of clouds, most below the board plane. */
+const CLOUDS: readonly CloudSpec[] = [
+  { angle: 0.3, radius: 13, y: -5.2, scale: 2.2, speed: 0.012, stretch: 1.4 },
+  { angle: 1.1, radius: 16, y: -3.2, scale: 1.7, speed: 0.009, stretch: 1.2 },
+  { angle: 1.9, radius: 12, y: -6.8, scale: 2.6, speed: 0.011, stretch: 1.5 },
+  { angle: 2.7, radius: 17, y: -2.0, scale: 2.0, speed: 0.008, stretch: 1.3 },
+  { angle: 3.4, radius: 14, y: -5.6, scale: 2.4, speed: 0.013, stretch: 1.4 },
+  { angle: 4.1, radius: 18, y: -1.0, scale: 2.8, speed: 0.007, stretch: 1.6 },
+  { angle: 4.8, radius: 12.5, y: -7.4, scale: 2.0, speed: 0.01, stretch: 1.2 },
+  { angle: 5.5, radius: 16, y: -4.2, scale: 2.5, speed: 0.009, stretch: 1.5 },
+  { angle: 0.8, radius: 22, y: 1.5, scale: 3.0, speed: 0.006, stretch: 1.7 },
+  { angle: 3.9, radius: 22, y: 2.5, scale: 3.4, speed: 0.005, stretch: 1.7 },
+];
+
+const BLOBS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 0, 0, 1.0],
+  [1.0, -0.12, 0.15, 0.74],
+  [-0.95, -0.16, -0.1, 0.7],
+  [0.35, 0.34, 0.05, 0.72],
+  [-0.4, 0.28, -0.25, 0.55],
+];
+
+/** One cloud: merged squashed icosahedra, vertex-coloured white on top to a tint underneath. */
+function cloudGeometry(): BufferGeometry {
+  const parts = BLOBS.map(([x, y, z, s]) => {
+    const g = new IcosahedronGeometry(1, 1);
+    g.scale(s, s * 0.68, s);
+    g.translate(x, y, z);
+    const pos = g.getAttribute('position');
+    const col: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      const k = Math.min(1, Math.max(0, (pos.getY(i) + 0.55) / 1.1));
+      const v = 0.78 + 0.22 * k;
+      col.push(v, v, v);
+    }
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    return g;
+  });
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+export class Sky {
+  private readonly skyMat: ShaderMaterial;
+  readonly skyMesh: Mesh;
+  private readonly cloudGeo = cloudGeometry();
+  private readonly cloudMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
+  readonly clouds: InstancedMesh;
+  private readonly dummy = new Object3D();
+  private t = 0;
+
+  constructor() {
+    this.skyMat = new ShaderMaterial({
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+      uniforms: { top: { value: new Color() }, mid: { value: new Color() }, bottom: { value: new Color() } },
+      depthTest: false,
+      depthWrite: false,
+      fog: false,
+    });
+    const tri = new BufferGeometry();
+    // One oversized triangle covers the screen.
+    tri.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.skyMesh = new Mesh(tri, this.skyMat);
+    this.skyMesh.frustumCulled = false;
+    this.skyMesh.renderOrder = -1000;
+
+    this.clouds = new InstancedMesh(this.cloudGeo, this.cloudMat, CLOUDS.length);
+    this.clouds.frustumCulled = false;
+    this.clouds.castShadow = false;
+    this.clouds.receiveShadow = false;
+    this.layout();
+  }
+
+  setMood(m: MoodDef): void {
+    const u = this.skyMat.uniforms as { top: { value: Color }; mid: { value: Color }; bottom: { value: Color } };
+    u.top.value.setHex(m.skyTop);
+    u.mid.value.setHex(m.skyMid);
+    u.bottom.value.setHex(m.skyBottom);
+    this.cloudMat.color.setHex(m.cloud);
+    // Underside tint rides on the vertex colours; the shade colour lifts it toward the mood.
+    this.cloudMat.emissive.setHex(m.cloudShade);
+    this.cloudMat.emissiveIntensity = 0.28;
+  }
+
+  /** Drift the clouds around the island. Allocation-free. */
+  update(dtS: number): void {
+    this.t += dtS;
+    this.layout();
+  }
+
+  private layout(): void {
+    const d = this.dummy;
+    for (let i = 0; i < CLOUDS.length; i++) {
+      const c = CLOUDS[i]!;
+      const a = c.angle + c.speed * this.t;
+      d.position.set(Math.cos(a) * c.radius, c.y, Math.sin(a) * c.radius);
+      d.rotation.set(0, -a + 0.6, 0);
+      d.scale.set(c.scale * c.stretch * CLOUD_SIZE, c.scale * CLOUD_SIZE, c.scale * CLOUD_SIZE);
+      d.updateMatrix();
+      this.clouds.setMatrixAt(i, d.matrix);
+    }
+    this.clouds.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.skyMesh.geometry.dispose();
+    this.skyMat.dispose();
+    this.cloudGeo.dispose();
+    this.cloudMat.dispose();
+    this.clouds.dispose();
+  }
+}
+

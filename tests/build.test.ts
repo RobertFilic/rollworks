@@ -6,8 +6,10 @@ import { levelSetup, SANDBOX } from '../src/build/sandbox';
 import { LEVELS, starsFor } from '../src/levels';
 import { bestStars, recordStars } from '../src/ui/progress';
 import { formatHash, parseHash, parseParams, settingsSuffix } from '../src/ui/route';
-import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples } from '../src/render/settings';
-import { fitView } from '../src/camera/isoCamera';
+import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples, usesPost } from '../src/render/settings';
+import { ELEVATION, fitTight, fitView, MAX_TIGHT_ELEVATION } from '../src/camera/isoCamera';
+import { MOODS, moodForWorld } from '../src/render/mood';
+import { boardOutline, buildIslandGeometry } from '../src/render/island';
 import { hexToWorld } from '../src/core/hex';
 import { SIM_DT } from '../src/core/constants';
 import type { MarbleState, Placement, TrayPieceType } from '../src/core/types';
@@ -539,5 +541,76 @@ describe('look and quality settings', () => {
     expect(qualitySettings('next', 'low')).toEqual({ maxPixelRatio: 1, shadowSize: 0 });
     expect(qualitySettings('next', 'medium')).toEqual({ maxPixelRatio: 1.5, shadowSize: 1024 });
     expect(qualitySettings('next', 'high')).toEqual({ maxPixelRatio: 2, shadowSize: 2048 });
+  });
+});
+
+describe('new look: moods, post tiers, island, tight camera fit', () => {
+  it('worlds map to moods; free build is the meadow', () => {
+    expect(moodForWorld(1)).toBe('meadow');
+    expect(moodForWorld(2)).toBe('valley');
+    expect(moodForWorld(undefined)).toBe('meadow');
+    expect(moodForWorld(null)).toBe('meadow');
+    expect(MOODS.meadow.skyTop).not.toBe(MOODS.valley.skyTop);
+  });
+
+  it('post-processing is next-only and never on low', () => {
+    expect(usesPost('classic', 'high')).toBe(false);
+    expect(usesPost('next', 'low')).toBe(false);
+    expect(usesPost('next', 'medium')).toBe(true);
+    expect(usesPost('next', 'high')).toBe(true);
+  });
+
+  it('board outline is one closed loop around the patch (12R+6 unit edges)', () => {
+    for (const r of [1, 2, 3, 4]) {
+      const o = boardOutline(r);
+      expect(o).toHaveLength(12 * r + 6);
+      let area = 0;
+      for (let i = 0; i < o.length; i++) {
+        const a = o[i]!;
+        const b = o[(i + 1) % o.length]!;
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      expect(area).toBeGreaterThan(0);
+    }
+  });
+
+  it('island faces point outward / down and the mesh is small', () => {
+    const g = buildIslandGeometry(3, MOODS.meadow);
+    const pos = g.getAttribute('position');
+    const nor = g.getAttribute('normal');
+    let ok = 0;
+    let n = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+      const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+      const out = nor.getX(i) * cx + nor.getZ(i) * cz;
+      n++;
+      // Only faces that look sideways *into* the island would be wrong.
+      if (!(out < -0.1 && Math.abs(nor.getY(i)) < 0.5)) ok++;
+    }
+    expect(ok / n).toBeGreaterThan(0.97);
+    expect(pos.count / 3).toBeLessThan(4000);
+    g.dispose();
+  });
+
+  it('tight fit: the board fits the free area at every size, bigger than the circle fit on phones', () => {
+    const az = Math.PI / 6 + Math.PI / 2;
+    for (const [w, h, ins] of [
+      [390, 844, { top: 150, bottom: 240 }],
+      [1024, 768, { top: 80, bottom: 150 }],
+      [1600, 700, { top: 60, bottom: 100 }],
+    ] as const) {
+      const t = fitTight({ width: w, height: h, insets: ins, hexRadius: 4, azimuth: az, extraHeight: 1.5 });
+      expect(t.unitsPerPx).toBeGreaterThan(0);
+      expect(t.elevation).toBeGreaterThanOrEqual(ELEVATION - 1e-9);
+      expect(t.elevation).toBeLessThanOrEqual(MAX_TIGHT_ELEVATION + 1e-9);
+      // Never zoomed in further than the circle fit would allow vertically: the board still fits width.
+      expect(t.halfW * 2).toBeGreaterThanOrEqual(2 * 4 * Math.sqrt(3) * 0.8);
+      const c = fitView({ width: w, height: h, insets: ins, boardRadius: 4 * Math.sqrt(3) + 1, extraHeight: 1.5 });
+      if (w < h) expect(t.unitsPerPx).toBeLessThanOrEqual(c.unitsPerPx + 1e-9);
+    }
+    // Wide screens keep the classic elevation; tall phones tilt up to use the free height.
+    expect(fitTight({ width: 1600, height: 700, insets: { top: 60, bottom: 100 }, hexRadius: 4, azimuth: az, extraHeight: 1.5 }).elevation).toBeCloseTo(ELEVATION, 5);
+    expect(fitTight({ width: 390, height: 844, insets: { top: 150, bottom: 240 }, hexRadius: 4, azimuth: az, extraHeight: 1.5 }).elevation).toBeGreaterThan(ELEVATION);
   });
 });
