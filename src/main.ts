@@ -34,6 +34,8 @@ import {
   type Quality,
 } from './render/settings';
 import { FpsOverlay } from './ui/devOverlay';
+import { sound } from './audio/sound';
+import { SIM_DT } from './core/constants';
 
 
 const MISS_KEYS: Record<MissReason, StringKey> = {
@@ -43,12 +45,20 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   'no-start': 'missStart',
   splash: 'missSplash',
   'hit-wall': 'missWall',
+  melody: 'missMelody',
 };
 
 const TIER_RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
 
 function boot(): void {
   initLang();
+  sound.init(window);
+  if (import.meta.env.DEV) sound.log = [];
+  // Every button makes a soft sound (data-sfx on a button picks 'click' or 'none').
+  document.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement | null)?.closest?.('button');
+    if (b && !b.disabled) sound.sfx(b.dataset.sfx);
+  });
   const root = document.getElementById('app')!;
   const canvas = document.createElement('canvas');
   canvas.id = 'game';
@@ -128,6 +138,7 @@ function boot(): void {
   const slow = new SlowMo();
   const runFx = new RunFx(gs, runCam, shake, slow, () => quality === 'low');
   const eventFx = new EventFx(runFx.handle);
+  eventFx.onSlowMo((cue) => sound.slowMo(cue));
   let viewDirty = false;
   const marblePos = { x: 0, y: 0, z: 0 };
 
@@ -144,6 +155,7 @@ function boot(): void {
     runFx.reset();
     gs.setVignette(0);
     eventFx.reset();
+    sound.endRun();
     gs.resetMachines();
     gs.particles.clear();
   }
@@ -221,6 +233,7 @@ function boot(): void {
       ui.setTrayRotation(state.rotation, gs.iso.step);
     });
     gs.setMood(moodForWorld(lv?.world));
+    sound.setBed(lv?.world ?? 1);
     gs.setBoard(state.radius, state.terrain);
     gs.syncPieces(state.all);
     gs.setActive(null);
@@ -244,6 +257,7 @@ function boot(): void {
       gs.marble.hideMarble();
       ui.hideWin();
       home.show();
+      sound.setBed(1);
       return;
     }
     const lv = r.kind === 'level' ? (LEVELS.find((l) => l.id === r.id) ?? null) : null;
@@ -288,7 +302,15 @@ function boot(): void {
       const h = hexAt(x, y);
       if (!h) return;
       hover = h;
-      state.tap(h);
+      const count = state.placedCount();
+      const rot = state.active?.rot;
+      const changed = state.tap(h);
+      if (changed) {
+        const now = state.placedCount();
+        if (now > count) sound.popUp();
+        else if (now < count) sound.popDown();
+        else if (state.active?.rot !== rot) sound.click();
+      }
       updateGhost();
     },
   });
@@ -310,6 +332,7 @@ function boot(): void {
     updateGhost();
     playback = new Playback(state.toLayout(), state.radius);
     resetRun();
+    sound.beginRun(level?.world ?? 1);
     const motion = look === 'next' && !reducedMotion();
     runCam.enabled = motion;
     slow.enabled = motion;
@@ -424,6 +447,7 @@ function boot(): void {
         winInfo = null;
         const flyFrom = look === 'next' && !reducedMotion() ? { ...gs.worldToScreen(goalPos.x, goalPos.y + 0.3, goalPos.z) } : undefined;
         ui.showWin({ ...info, flyFrom });
+        sound.win(info.stars);
       }
     }
     if (releaseDelay >= 0) {
@@ -435,7 +459,16 @@ function boot(): void {
       // Slow motion stretches playback time only; the simulation steps exactly as before.
       const simDt = isNext ? slow.step(dtMs / 1000) : dtMs / 1000;
       if (playback.running) playback.advance(simDt);
-      if (isNext) eventFx.pump(playback);
+      for (let ev = playback.nextEvent(); ev !== null; ev = playback.nextEvent()) {
+        sound.event(ev);
+        if (isNext) eventFx.dispatch(ev);
+      }
+      {
+        const sx = playback.cur.x - playback.prev.x;
+        const sy = playback.cur.y - playback.prev.y;
+        const sz = playback.cur.z - playback.prev.z;
+        sound.update(simDt, playback.running ? Math.sqrt(sx * sx + sy * sy + sz * sz) / SIM_DT : 0);
+      }
       const a = playback.alpha;
       const { prev, cur } = playback;
       marblePos.x = prev.x + (cur.x - prev.x) * a;
@@ -498,6 +531,8 @@ function boot(): void {
       /** Advance one frame by `ms` of frame time, without waiting for the browser (screenshot scripts); draws only when asked. */
       step: (ms: number, draw = false) => tick(ms, draw),
       slow,
+      sound,
+      audioLog: sound.log,
       runCam,
       gs,
       ui,

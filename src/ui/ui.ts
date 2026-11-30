@@ -5,6 +5,7 @@ import type { BuildState, Tool } from '../build/buildState';
 import { PIECE_COLORS, cssColor } from '../render/palette';
 import { ICONS, starSvg } from './icons';
 import { getLang, onLangChange, setLang, t, type StringKey } from './i18n';
+import { createSoundButton } from './soundButton';
 import './ui.css';
 
 /**
@@ -99,7 +100,7 @@ export class GameUI {
     const camL = this.iconButton('camLeft', 'camLeft', () => handlers.onRotateCamera(-1));
     const camR = this.iconButton('camRight', 'camRight', () => handlers.onRotateCamera(1));
     this.homeBtn = this.iconButton('home', 'homeBtn', () => handlers.onHome());
-    this.top.append(this.homeBtn, this.langBtn, el('div', 'ui-spacer'), camL, camR, this.levelLabel);
+    this.top.append(this.homeBtn, this.langBtn, createSoundButton(), el('div', 'ui-spacer'), camL, camR, this.levelLabel);
 
     // Dock: tool row + play.
     const tools = this.tools;
@@ -107,6 +108,7 @@ export class GameUI {
     tools.append(this.toolButton('erase'));
     this.rotateBtn = this.iconButton('turnPiece', 'turnPiece', () => handlers.onRotatePiece(), true);
     this.rotateBtn.classList.add('ui-rotate');
+    this.rotateBtn.dataset.sfx = 'click';
     tools.append(this.rotateBtn);
 
     this.playBtn = this.button('ui-btn ui-play', '', () => {
@@ -121,6 +123,7 @@ export class GameUI {
     this.floatBtn = this.button('ui-btn ui-float', `<span class="ui-icon">${ICONS.turnPiece}</span>`, () => handlers.onRotatePiece());
     this.labelled.push({ node: this.floatBtn, key: 'turnActive', attr: 'aria-label' });
     this.floatBtn.hidden = true;
+    this.floatBtn.dataset.sfx = 'click';
     // Never let a press here reach anything underneath.
     for (const ev of ['pointerdown', 'pointerup', 'touchstart']) this.floatBtn.addEventListener(ev, (e) => e.stopPropagation());
 

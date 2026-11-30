@@ -37,6 +37,8 @@ const TABLE: Record<SimEventKind, readonly FxName[]> = {
   goal: ['slowmo-end', 'confetti', 'squash', 'orbit', 'eyes-happy'],
   splash: ['slowmo-end', 'splash', 'eyes-grumpy'],
   'hit-wall': ['slowmo-end', 'bonk', 'shake', 'eyes-grumpy'],
+  bell: [],
+  'wrong-tune': ['slowmo-end', 'eyes-grumpy'],
   fell: ['slowmo-end', 'dust', 'eyes-grumpy'],
   stuck: ['slowmo-end', 'eyes-grumpy'],
   timeout: ['slowmo-end', 'eyes-grumpy'],

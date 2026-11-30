@@ -4,6 +4,7 @@ import { LEVELS } from '../levels';
 import { ICONS, starSvg } from './icons';
 import { getLang, onLangChange, setLang, t, worldName } from './i18n';
 import { bestStars } from './progress';
+import { createSoundButton } from './soundButton';
 
 export interface HomeHandlers {
   onLevel(id: string): void;
@@ -44,7 +45,7 @@ export class HomeScreen {
     const inner = document.createElement('div');
     inner.className = 'home-inner';
     inner.append(this.title, this.sub, this.worlds, this.lookBtn);
-    this.root.append(this.langBtn, inner);
+    this.root.append(this.langBtn, createSoundButton('home-sound'), inner);
     parent.append(this.root);
     onLangChange(() => this.render());
     this.render();

@@ -81,6 +81,9 @@ body {
 
 .ui-lang { flex-direction: row; font-weight: 800; font-size: 15px; padding: 0 14px; }
 
+.ui-sound { width: var(--target); height: var(--target); padding: 0; font-size: 26px; line-height: 1; min-width: 56px; min-height: 56px; }
+.home-sound { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+
 .ui-play {
   flex-direction: row; gap: 10px; min-width: 160px; height: 64px; padding: 0 24px;
   background: var(--good); color: #fff; border-color: rgba(0, 0, 0, 0.12);
@@ -234,4 +237,11 @@ body[data-mode='level'] .ui-hint, body[data-mode='level'] .ui-toast { margin-top
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-win, .ui-win-card, .ui-win-star.earned, .card { animation: none; transition: none; }
+}
+
+/* Narrow phones: keep home, language, sound and both camera buttons on one row (targets stay >= 56px). */
+@media (max-width: 420px) {
+  .ui-top { gap: 6px; }
+  .ui-top .ui-tool, .ui-sound { width: 56px; height: 56px; min-height: 56px; }
+  .ui-top .ui-lang { padding: 0 10px; font-size: 14px; }
 }
