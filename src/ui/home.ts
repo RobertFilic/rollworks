@@ -8,6 +8,9 @@ import { bestStars } from './progress';
 export interface HomeHandlers {
   onLevel(id: string): void;
   onFree(): void;
+  /** The new-look preview toggle. */
+  isNewLook(): boolean;
+  onNewLook(on: boolean): void;
 }
 
 export class HomeScreen {
@@ -16,6 +19,7 @@ export class HomeScreen {
   private readonly title = document.createElement('h1');
   private readonly sub = document.createElement('p');
   private readonly langBtn = document.createElement('button');
+  private readonly lookBtn = document.createElement('button');
   private shown = false;
 
   constructor(
@@ -29,11 +33,17 @@ export class HomeScreen {
     this.langBtn.className = 'ui-btn ui-lang home-lang';
     this.langBtn.setAttribute('aria-label', 'Language / Jezik');
     this.langBtn.addEventListener('click', () => setLang(getLang() === 'en' ? 'sl' : 'en'));
+    this.lookBtn.type = 'button';
+    this.lookBtn.className = 'home-look';
+    this.lookBtn.addEventListener('click', () => {
+      this.handlers.onNewLook(!this.handlers.isNewLook());
+      this.render();
+    });
     this.title.className = 'home-title';
     this.sub.className = 'home-sub';
     const inner = document.createElement('div');
     inner.className = 'home-inner';
-    inner.append(this.title, this.sub, this.worlds);
+    inner.append(this.title, this.sub, this.worlds, this.lookBtn);
     this.root.append(this.langBtn, inner);
     parent.append(this.root);
     onLangChange(() => this.render());
@@ -59,6 +69,9 @@ export class HomeScreen {
   /** Rebuild the cards (language or stars changed). Cheap: a handful of nodes, only while visible or on change. */
   private render(): void {
     this.langBtn.textContent = getLang() === 'en' ? 'EN · sl' : 'SL · en';
+    const on = this.handlers.isNewLook();
+    this.lookBtn.textContent = `${on ? '\u2611' : '\u2610'} ${t('newLook')}`;
+    this.lookBtn.setAttribute('aria-pressed', String(on));
     this.title.textContent = t('title');
     this.sub.textContent = t('pickLevel');
     const lang = getLang();

@@ -5,8 +5,11 @@ import { pickHex, stackTopY } from '../src/build/pick';
 import { levelSetup, SANDBOX } from '../src/build/sandbox';
 import { LEVELS, starsFor } from '../src/levels';
 import { bestStars, recordStars } from '../src/ui/progress';
-import { formatHash, parseHash } from '../src/ui/route';
-import { fitView } from '../src/camera/isoCamera';
+import { formatHash, parseHash, parseParams, settingsSuffix } from '../src/ui/route';
+import { pickTier, qualitySettings, resolveLook, resolveQuality, SAMPLE_SKIP_FRAMES, TierSampler, tierFromSamples, usesPost } from '../src/render/settings';
+import { ELEVATION, fitTight, fitView, MAX_TIGHT_ELEVATION } from '../src/camera/isoCamera';
+import { MOODS, moodForWorld } from '../src/render/mood';
+import { boardOutline, buildIslandGeometry } from '../src/render/island';
 import { hexToWorld } from '../src/core/hex';
 import { SIM_DT } from '../src/core/constants';
 import type { MarbleState, Placement, TrayPieceType } from '../src/core/types';
@@ -460,5 +463,284 @@ describe('terrain in the builder', () => {
   it('level setups copy terrain', () => {
     const lv = { ...LEVELS[0]!, terrain: setup.terrain };
     expect(levelSetup(lv).terrain).toEqual(setup.terrain);
+  });
+});
+
+describe('hash routes with params', () => {
+  const ids = ['w1-01', 'w1-03'];
+  it('parses a level with settings params', () => {
+    expect(parseHash('#level=w1-03&look=next&fps', ids)).toEqual({ kind: 'level', id: 'w1-03' });
+    expect(parseParams('#level=w1-03&look=next&fps')).toEqual({ look: 'next', quality: null, fps: true });
+  });
+  it('parses free with quality, and params before the route', () => {
+    expect(parseHash('#free&quality=low', ids)).toEqual({ kind: 'free' });
+    expect(parseParams('#free&quality=low')).toEqual({ look: null, quality: 'low', fps: false });
+    expect(parseHash('#look=next&level=w1-01', ids)).toEqual({ kind: 'level', id: 'w1-01' });
+  });
+  it('keeps legacy links working', () => {
+    expect(parseHash('#level=w1-03', ids)).toEqual({ kind: 'level', id: 'w1-03' });
+    expect(parseHash('#free', ids)).toEqual({ kind: 'free' });
+    expect(parseHash('', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#level=nope&look=next', ids)).toEqual({ kind: 'home' });
+    expect(parseHash('#look=next', ids)).toEqual({ kind: 'home' });
+    expect(parseParams('')).toEqual({ look: null, quality: null, fps: false });
+  });
+  it('formats routes and carries settings along', () => {
+    expect(formatHash({ kind: 'level', id: 'w1-03' })).toBe('#level=w1-03');
+    expect(formatHash({ kind: 'home' })).toBe('');
+    const suffix = settingsSuffix('#level=w1-01&look=next&fps&junk=1');
+    expect(suffix).toBe('look=next&fps');
+    expect(formatHash({ kind: 'free' }, suffix)).toBe('#free&look=next&fps');
+    expect(formatHash({ kind: 'home' }, suffix)).toBe('#look=next&fps');
+  });
+});
+
+describe('look and quality settings', () => {
+  it('look: hash > stored > classic, ignoring junk', () => {
+    expect(resolveLook('next', 'classic')).toBe('next');
+    expect(resolveLook('classic', 'next')).toBe('classic');
+    expect(resolveLook(null, 'next')).toBe('next');
+    expect(resolveLook('bogus', 'next')).toBe('next');
+    expect(resolveLook(null, null)).toBe('classic');
+    expect(resolveLook('bogus', 'bogus')).toBe('classic');
+  });
+  it('quality: hash > stored, null when unknown', () => {
+    expect(resolveQuality('low', 'high')).toBe('low');
+    expect(resolveQuality(null, 'medium')).toBe('medium');
+    expect(resolveQuality('x', 'high')).toBe('high');
+    expect(resolveQuality(null, null)).toBeNull();
+    expect(resolveQuality('x', 'y')).toBeNull();
+  });
+  it('picks a tier from frame time', () => {
+    expect(pickTier(8)).toBe('high');
+    expect(pickTier(18)).toBe('high');
+    expect(pickTier(18.1)).toBe('medium');
+    expect(pickTier(26)).toBe('medium');
+    expect(pickTier(26.1)).toBe('low');
+    expect(tierFromSamples([10, 10, 14])).toBe('high');
+    // A phone keeping up with its 60 Hz screen gets high quality.
+    expect(tierFromSamples([16.7, 16.7])).toBe('high');
+    expect(tierFromSamples([22, 24])).toBe('medium');
+    expect(tierFromSamples([40, 30])).toBe('low');
+    expect(tierFromSamples([])).toBe('medium');
+  });
+  it('sampler skips warm-up frames and finishes after ~2 s', () => {
+    const s = new TierSampler();
+    for (let i = 0; i < SAMPLE_SKIP_FRAMES; i++) expect(s.push(500)).toBeNull(); // slow warm-up is ignored
+    let tier = null;
+    let n = 0;
+    while (!tier && n < 1000) {
+      tier = s.push(10);
+      n++;
+    }
+    expect(tier).toBe('high');
+    expect(n).toBe(200);
+  });
+  it('classic keeps today settings in every tier', () => {
+    for (const q of ['low', 'medium', 'high'] as const) expect(qualitySettings('classic', q)).toEqual({ maxPixelRatio: 2, shadowSize: 1024 });
+    expect(qualitySettings('next', 'low')).toEqual({ maxPixelRatio: 1, shadowSize: 0 });
+    expect(qualitySettings('next', 'medium')).toEqual({ maxPixelRatio: 1.5, shadowSize: 1024 });
+    expect(qualitySettings('next', 'high')).toEqual({ maxPixelRatio: 2, shadowSize: 2048 });
+  });
+});
+
+describe('new look: moods, post tiers, island, tight camera fit', () => {
+  it('worlds map to moods; free build is the meadow', () => {
+    expect(moodForWorld(1)).toBe('meadow');
+    expect(moodForWorld(2)).toBe('valley');
+    expect(moodForWorld(undefined)).toBe('meadow');
+    expect(moodForWorld(null)).toBe('meadow');
+    expect(MOODS.meadow.skyTop).not.toBe(MOODS.valley.skyTop);
+  });
+
+  it('post-processing is next-only and never on low', () => {
+    expect(usesPost('classic', 'high')).toBe(false);
+    expect(usesPost('next', 'low')).toBe(false);
+    expect(usesPost('next', 'medium')).toBe(true);
+    expect(usesPost('next', 'high')).toBe(true);
+  });
+
+  it('board outline is one closed loop around the patch (12R+6 unit edges)', () => {
+    for (const r of [1, 2, 3, 4]) {
+      const o = boardOutline(r);
+      expect(o).toHaveLength(12 * r + 6);
+      let area = 0;
+      for (let i = 0; i < o.length; i++) {
+        const a = o[i]!;
+        const b = o[(i + 1) % o.length]!;
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      expect(area).toBeGreaterThan(0);
+    }
+  });
+
+  it('island faces point outward / down and the mesh is small', () => {
+    const g = buildIslandGeometry(3, MOODS.meadow);
+    const pos = g.getAttribute('position');
+    const nor = g.getAttribute('normal');
+    let ok = 0;
+    let n = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+      const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+      const out = nor.getX(i) * cx + nor.getZ(i) * cz;
+      n++;
+      // Only faces that look sideways *into* the island would be wrong.
+      if (!(out < -0.1 && Math.abs(nor.getY(i)) < 0.5)) ok++;
+    }
+    expect(ok / n).toBeGreaterThan(0.97);
+    expect(pos.count / 3).toBeLessThan(4000);
+    g.dispose();
+  });
+
+  it('tight fit: the board fits the free area at every size, bigger than the circle fit on phones', () => {
+    const az = Math.PI / 6 + Math.PI / 2;
+    for (const [w, h, ins] of [
+      [390, 844, { top: 150, bottom: 240 }],
+      [1024, 768, { top: 80, bottom: 150 }],
+      [1600, 700, { top: 60, bottom: 100 }],
+    ] as const) {
+      const t = fitTight({ width: w, height: h, insets: ins, hexRadius: 4, azimuth: az, extraHeight: 1.5 });
+      expect(t.unitsPerPx).toBeGreaterThan(0);
+      expect(t.elevation).toBeGreaterThanOrEqual(ELEVATION - 1e-9);
+      expect(t.elevation).toBeLessThanOrEqual(MAX_TIGHT_ELEVATION + 1e-9);
+      // Never zoomed in further than the circle fit would allow vertically: the board still fits width.
+      expect(t.halfW * 2).toBeGreaterThanOrEqual(2 * 4 * Math.sqrt(3) * 0.8);
+      const c = fitView({ width: w, height: h, insets: ins, boardRadius: 4 * Math.sqrt(3) + 1, extraHeight: 1.5 });
+      if (w < h) expect(t.unitsPerPx).toBeLessThanOrEqual(c.unitsPerPx + 1e-9);
+    }
+    // Wide screens keep the classic elevation; tall phones tilt up to use the free height.
+    expect(fitTight({ width: 1600, height: 700, insets: { top: 60, bottom: 100 }, hexRadius: 4, azimuth: az, extraHeight: 1.5 }).elevation).toBeCloseTo(ELEVATION, 5);
+    expect(fitTight({ width: 390, height: 844, insets: { top: 150, bottom: 240 }, hexRadius: 4, azimuth: az, extraHeight: 1.5 }).elevation).toBeGreaterThan(ELEVATION);
+  });
+});
+
+describe('new look: pieces, terrain, water, marble (scope 2)', () => {
+  const near = (a: number, b: number, e = 1e-4) => Math.abs(a - b) < e;
+
+  it('rounded trough keeps the floor exactly on the path and the same channel width', async () => {
+    const { roundTroughGeometry, troughProfile } = await import('../src/render/troughNext');
+    const { TROUGH } = await import('../src/render/trough');
+    const { pieceDef } = await import('../src/track/pieces');
+    const prof = troughProfile();
+    // Lowest point of the channel is at the path (u = 0, v = 0); inner wall meets the rim at innerHalf.
+    expect(prof.some((p) => near(p.u, 0) && near(p.v, 0) && !p.bottom)).toBe(true);
+    expect(Math.max(...prof.filter((p) => !p.bottom).map((p) => Math.abs(p.u)))).toBeCloseTo(TROUGH.outerHalf, 6);
+    for (const type of ['straight', 'curve', 'drop', 'start', 'goal'] as const) {
+      for (const path of pieceDef(type).paths) {
+        const g = roundTroughGeometry(path.points, -0.04);
+        const pos = g.getAttribute('position');
+        // Every path point has a floor vertex on it.
+        for (const p of path.points.filter((_, i) => i % 8 === 0)) {
+          let found = false;
+          for (let i = 0; i < pos.count && !found; i++) {
+            found = near(pos.getX(i), p.x) && near(pos.getY(i), p.y) && near(pos.getZ(i), p.z);
+          }
+          expect(found, `${type} floor on path`).toBe(true);
+        }
+        expect(g.getAttribute('color').count).toBe(pos.count);
+        g.dispose();
+      }
+    }
+  });
+
+  it('hills are rounded with the grass top at rockTop; walls are blocks with a flat cap at rockTop', async () => {
+    const { hillGeometry, wallGeometry } = await import('../src/render/terrainNext');
+    const { rockTop, TILE_TOP } = await import('../src/render/boardMesh');
+    for (const h of [1, 2, 3]) {
+      const hill = hillGeometry(h);
+      hill.computeBoundingBox();
+      // Pieces sit at rockTop: the dome may rise only a hair above it, and no more than the plate hides.
+      expect(hill.boundingBox!.max.y).toBeGreaterThanOrEqual(rockTop(h));
+      expect(hill.boundingBox!.max.y).toBeLessThan(rockTop(h) + 0.05);
+      expect(hill.boundingBox!.min.y).toBeLessThan(TILE_TOP);
+      const wall = wallGeometry(h);
+      wall.computeBoundingBox();
+      expect(wall.boundingBox!.max.y).toBeCloseTo(rockTop(h), 5);
+      // One course per level: more levels, more blocks.
+      if (h > 1) expect(wall.getAttribute('position').count).toBeGreaterThan(wallGeometry(h - 1).getAttribute('position').count);
+      // A wall is a different object from a hill: flat shaded blocks (not indexed) vs smooth indexed mound.
+      expect(wall.getIndex()).toBeNull();
+      expect(hill.getIndex()).not.toBeNull();
+    }
+  });
+
+  it('water discs tile a hex exactly and carry shore data', async () => {
+    const { hexDisc, waterGeometry, WATER_R } = await import('../src/render/waterNext');
+    for (const n of [2, 5]) {
+      const d = hexDisc(WATER_R, n);
+      expect(d.idx.length / 3).toBe(6 * n * n);
+      let area = 0;
+      for (let i = 0; i < d.idx.length; i += 3) {
+        const [a, b, c] = [d.idx[i]!, d.idx[i + 1]!, d.idx[i + 2]!];
+        const cross = (d.xz[b * 2]! - d.xz[a * 2]!) * (d.xz[c * 2 + 1]! - d.xz[a * 2 + 1]!) - (d.xz[b * 2 + 1]! - d.xz[a * 2 + 1]!) * (d.xz[c * 2]! - d.xz[a * 2]!);
+        expect(cross).toBeLessThan(0); // all wound to face up
+        area += Math.abs(cross) / 2;
+      }
+      expect(area).toBeCloseTo(((3 * Math.sqrt(3)) / 2) * WATER_R * WATER_R, 5);
+    }
+    const g = waterGeometry([{ x: 1, z: 2, land: [true, false, false, false, false, true] }], -0.1, 3);
+    for (const name of ['position', 'normal', 'color', 'aLocal', 'aLandA', 'aLandB']) expect(g.getAttribute(name)).toBeDefined();
+    expect(g.getAttribute('position').count).toBe(g.getAttribute('aLocal').count);
+    g.dispose();
+  });
+
+  it('the Valley gets a bluer pale-blue tile than the Meadow', async () => {
+    const { tilePalette } = await import('../src/render/boardNext');
+    const blueness = (c: number) => (c & 0xff) - ((c >> 16) & 0xff);
+    expect(blueness(tilePalette('valley')[1]!)).toBeGreaterThan(blueness(tilePalette('meadow')[1]!));
+    expect(tilePalette('valley')[0]).toBe(tilePalette('meadow')[0]);
+  });
+
+  it('piece materials follow the tier: clearcoat plastic on medium/high, none on low; glass lift tube stays transparent', async () => {
+    const { NextPieces } = await import('../src/render/pieceNext');
+    const { PieceMeshFactory } = await import('../src/render/pieceMesh');
+    const types = ['start', 'goal', 'straight', 'curve', 'drop', 'lift', 'cannon', 'catcher', 'trampoline'] as const;
+    for (const q of ['low', 'medium', 'high'] as const) {
+      const np = new NextPieces(q, null);
+      for (const t of types) {
+        const a = np.create(t);
+        const b = np.create(t);
+        // Geometry and materials are cached and shared between views of the same type.
+        const ma = a.group.children.find((c) => (c as { geometry?: unknown }).geometry) as import('three').Mesh;
+        const mb = b.group.children.find((c) => (c as { geometry?: unknown }).geometry) as import('three').Mesh;
+        expect(ma.geometry).toBe(mb.geometry);
+        expect(ma.material).toBe(mb.material);
+        a.setSupport(1.2);
+        const mats = new Set<unknown>();
+        a.group.traverse((o) => {
+          const m = (o as import('three').Mesh).material;
+          if (m) mats.add(m);
+        });
+        for (const m of mats as Set<import('three').MeshPhysicalMaterial>) {
+          expect(m.transmission ?? 0).toBe(0); // pieces never use transmission
+          if (q === 'low') expect(m.isMeshPhysicalMaterial).toBeFalsy();
+        }
+        if (q !== 'low') expect([...mats].some((m) => (m as import('three').MeshPhysicalMaterial).clearcoat > 0.5)).toBe(true);
+      }
+      np.dispose();
+    }
+    const f = new PieceMeshFactory();
+    expect(f.setStyle('classic', 'high', null)).toBe(false);
+    expect(f.setStyle('next', 'high', null)).toBe(true);
+    expect(f.setStyle('next', 'high', null)).toBe(false);
+    expect(f.setStyle('next', 'low', null)).toBe(true);
+    expect(f.setStyle('classic', 'low', null)).toBe(true);
+    f.dispose();
+  });
+
+  it('glass marble: transmission and IOR 1.5 with a swirl core on medium/high; reflective sphere without transmission on low', async () => {
+    const { buildNextMarble } = await import('../src/render/marbleNext');
+    const hi = buildNextMarble('high', null);
+    const m = hi.material as import('three').MeshPhysicalMaterial;
+    expect(m.transmission).toBeGreaterThan(0);
+    expect(m.ior).toBe(1.5);
+    expect(hi.core).not.toBeNull();
+    hi.dispose();
+    const lo = buildNextMarble('low', null);
+    expect((lo.material as import('three').MeshPhysicalMaterial).transmission ?? 0).toBe(0);
+    expect((lo.material as import('three').MeshPhysicalMaterial).isMeshPhysicalMaterial).toBeFalsy();
+    expect(lo.core).toBeNull();
+    lo.dispose();
   });
 });

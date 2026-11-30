@@ -8,7 +8,19 @@
  */
 import { GRAVITY, LEVEL_HEIGHT, MARBLE_RADIUS, SIM_DT, SIM_MAX_TICKS, VOID_DEPTH, WATER_LEVEL } from '../core/constants';
 import { hexDistance, hexKey, localToWorld, rotateVec, worldToHex } from '../core/hex';
-import type { Layout, MarbleMode, MarbleState, MissReason, PathDef, Placement, SimOutcome, SimResult, Vec3 } from '../core/types';
+import type {
+  Layout,
+  MarbleMode,
+  MarbleState,
+  MissReason,
+  PathDef,
+  Placement,
+  SimEvent,
+  SimEventKind,
+  SimOutcome,
+  SimResult,
+  Vec3,
+} from '../core/types';
 import { ballisticStep, buildWorldPath, catchOnPath, inGoalCup, sampleAt, type WorldPath } from '../physics/flight';
 import { Board } from './board';
 import { pieceDef } from './pieces';
@@ -147,6 +159,7 @@ export class Simulation {
   private readonly radius: number;
   private readonly maxTicks: number;
   private readonly trail: Vec3[] = [];
+  private readonly events: SimEvent[] = [];
 
   private tick = 0;
   private mode: MarbleMode = 'air';
@@ -203,6 +216,7 @@ export class Simulation {
       this.v = 0;
       this.placeOnTrack();
       this.noteVisit(startPiece);
+      this.emit('enter-piece', startPiece);
     }
     this.trail.push({ ...this.pos });
   }
@@ -225,6 +239,11 @@ export class Simulation {
 
   get missReason(): MissReason | null {
     return this.miss;
+  }
+
+  /** Every event so far, in order. Read new ones by remembering how many you've seen. */
+  get eventsSoFar(): readonly SimEvent[] {
+    return this.events;
   }
 
   /** The marble centre for every tick so far, including tick 0. */
@@ -312,7 +331,7 @@ export class Simulation {
         case 'sink':
           this.s = len;
           this.placeOnTrack();
-          this.end('goal', null);
+          this.end('goal', null, this.piece);
           return;
         case 'spawn':
         case 'catch':
@@ -349,6 +368,7 @@ export class Simulation {
       this.v = entersAtA ? speed : -speed;
       this.dir = entersAtA ? 1 : -1;
       this.noteVisit(next);
+      this.emit('enter-piece', next);
     }
   }
 
@@ -366,8 +386,9 @@ export class Simulation {
     this.pos.z = sm.point.z + t.z * d;
     this.ignorePiece = this.piece!.placement.id;
     this.ignoreUntil = this.tick + TUNING.CATCH_IGNORE_TICKS;
-    this.piece = null;
     this.mode = 'air';
+    this.emit('take-off', this.piece);
+    this.piece = null;
   }
 
   /** Fire the marble into the air from a `launch` end (cannon). */
@@ -395,6 +416,7 @@ export class Simulation {
     this.ignoreUntil = this.tick + TUNING.CATCH_IGNORE_TICKS;
     this.piece = null;
     this.mode = 'air';
+    this.emit('launch', piece);
   }
 
   /** Record arriving on a piece; a never-seen piece counts as progress. */
@@ -422,7 +444,7 @@ export class Simulation {
     for (const g of this.goals) {
       const c = g.goalCentre!;
       if (inGoalCup(this.pos, c, TUNING.GOAL_RADIUS, TUNING.GOAL_BELOW, TUNING.GOAL_ABOVE)) {
-        this.end('goal', null);
+        this.end('goal', null, g);
         return;
       }
     }
@@ -520,6 +542,7 @@ export class Simulation {
           this.ignorePiece = piece.placement.id;
           this.ignoreUntil = this.tick + TUNING.CATCH_IGNORE_TICKS;
           this.noteVisit(piece);
+          this.emit('bounce', piece);
           return true;
         }
       }
@@ -559,6 +582,7 @@ export class Simulation {
           this.mode = 'track';
           this.placeOnTrack();
           this.noteVisit(piece);
+          this.emit('catch', piece);
           return true;
         }
       }
@@ -604,15 +628,52 @@ export class Simulation {
     this.mode = 'track';
     this.placeOnTrack();
     this.noteVisit(best.piece);
+    this.emit('land', best.piece);
     return true;
   }
 
   // ---- ending --------------------------------------------------------------
 
-  private end(outcome: Exclude<SimOutcome, 'running'>, reason: MissReason | null): void {
+  private end(outcome: Exclude<SimOutcome, 'running'>, reason: MissReason | null, piece: CompiledPiece | null = null): void {
     this.result = outcome;
     this.miss = reason;
     this.mode = 'done';
+    const kind = endEventKind(outcome, reason);
+    if (kind) this.emit(kind, piece);
+  }
+
+  /** Record an event at the current tick and marble position. */
+  private emit(kind: SimEventKind, piece: CompiledPiece | null): void {
+    const speed =
+      this.mode === 'track' ? Math.abs(this.v) : Math.hypot(this.vel.x, this.vel.y, this.vel.z);
+    this.events.push({
+      tick: this.tick,
+      kind,
+      pieceId: piece ? piece.placement.id : null,
+      pieceType: piece ? piece.placement.type : null,
+      pos: { x: this.pos.x, y: this.pos.y, z: this.pos.z },
+      speed,
+    });
+  }
+}
+
+/** The event that ends a run, if the ending has one (a missing start has none). */
+function endEventKind(outcome: Exclude<SimOutcome, 'running'>, reason: MissReason | null): SimEventKind | null {
+  if (outcome === 'goal') return 'goal';
+  if (outcome === 'timeout') return 'timeout';
+  switch (reason) {
+    case 'splash':
+      return 'splash';
+    case 'hit-wall':
+      return 'hit-wall';
+    case 'rolled-back':
+      return 'stuck';
+    case 'fell-off':
+    case 'out-of-bounds':
+      return 'fell';
+    case 'no-start':
+    case null:
+      return null;
   }
 }
 
@@ -626,6 +687,7 @@ export function simulate(layout: Layout, options: SimOptions = {}): SimResult {
     missReason: sim.missReason,
     ticks: sim.state.tick,
     trail: [...sim.trailSoFar],
+    events: [...sim.eventsSoFar],
     final: sim.state,
   };
 }

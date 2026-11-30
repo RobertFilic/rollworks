@@ -270,7 +270,7 @@ export class BoardMesh {
 }
 
 /** Soft light ripples that tile; scrolled by BoardMesh.update. */
-function waterTexture(): CanvasTexture | null {
+export function waterTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = 64;

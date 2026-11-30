@@ -3,7 +3,11 @@
  * Owns every GPU resource it creates and frees them in dispose().
  */
 import {
+  NeutralToneMapping,
+  Color,
   DirectionalLight,
+  Fog,
+  NoToneMapping,
   HemisphereLight,
   type Object3D,
   PCFShadowMap,
@@ -30,8 +34,14 @@ import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
+import { type BoardView, NextBoardMesh } from './boardNext';
+import { Island } from './island';
+import { MOODS, type Mood } from './mood';
+import { PostChain } from './post';
+import { Sky } from './sky';
 import { MarbleView } from './marbleView';
 import { COLORS } from './palette';
+import { qualitySettings, usesPost, type Look, type Quality } from './settings';
 import { PieceMeshFactory, PLATE_BOTTOM, PLATE_TOP, type PieceView, type PieceVariant } from './pieceMesh';
 
 /** Duration of the in-place turn animation of a piece. */
@@ -70,7 +80,14 @@ export class GameScene {
   readonly iso: IsoCamera;
   readonly marble: MarbleView;
   private readonly factory = new PieceMeshFactory();
-  private boardMesh: BoardMesh;
+  private boardMesh: BoardView;
+  private readonly hemi: HemisphereLight;
+  private island: Island | null = null;
+  private sky: Sky | null = null;
+  private post: PostChain | null = null;
+  private mood: Mood = 'meadow';
+  private boardRadius: number;
+  private terrain: readonly TerrainTile[] = [];
   private readonly pieces = new Group();
   private readonly entries = new Map<string, Entry>();
   private readonly ghosts = new Map<string, PieceView>();
@@ -84,7 +101,11 @@ export class GameScene {
   private readonly pmrem: PMREMGenerator;
   private readonly sun: DirectionalLight;
   private readonly rockHeights = new Map<string, number>();
+  private lastAll: readonly Placement[] = [];
   private timeS = 0;
+  private look: Look = 'classic';
+  private quality: Quality = 'medium';
+  private shadowSize = 1024;
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
 
@@ -93,6 +114,7 @@ export class GameScene {
     boardRadius: number,
     private readonly getInsets: () => Insets,
   ) {
+    this.boardRadius = boardRadius;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -104,7 +126,8 @@ export class GameScene {
     this.env = this.pmrem.fromScene(room, 0.04).texture;
     room.dispose();
 
-    this.scene.add(new HemisphereLight(0xffffff, 0xcfd8ff, 1.5));
+    this.hemi = new HemisphereLight(0xffffff, 0xcfd8ff, 1.5);
+    this.scene.add(this.hemi);
     this.sun = new DirectionalLight(0xffffff, 2.2);
     this.sun.position.set(-8, 14, 6);
     this.sun.castShadow = true;
@@ -154,8 +177,150 @@ export class GameScene {
     this.resize();
   }
 
+  /** Switch look. 'classic' is the original rendering; 'next' is the diorama look. Rebuilds cleanly. */
+  setLook(look: Look): void {
+    if (look === this.look) return;
+    this.look = look;
+    this.applyLook();
+    this.applyQuality();
+  }
+
+  /** Set the quality tier (only affects the 'next' look). */
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    // Ground materials (water, hills) and piece materials depend on the tier in the next look.
+    if (this.next) this.rebuildBoard();
+    this.applyQuality();
+  }
+
+  /** Pick the atmosphere: 'meadow' (world 1, free build) or 'valley' (world 2). Visible in 'next' only. */
+  setMood(m: Mood): void {
+    if (m === this.mood) return;
+    this.mood = m;
+    if (this.look === 'next') {
+      this.applyMood();
+      this.rebuildBoard(); // the ground palette follows the mood (the Valley's pale blue tile)
+    }
+  }
+
+  private get next(): boolean {
+    return this.look === 'next';
+  }
+
+  /** Everything that differs between the looks and needs a recompile or rebuild. */
+  private applyLook(): void {
+    const next = this.next;
+    this.renderer.toneMapping = next ? NeutralToneMapping : NoToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.scene.environment = next ? this.env : null;
+    if (next) {
+      if (!this.sky) {
+        this.sky = new Sky();
+        this.scene.add(this.sky.skyMesh, this.sky.clouds);
+      }
+      this.sky.skyMesh.visible = true;
+      this.sky.clouds.visible = true;
+      this.applyMood();
+    } else {
+      if (this.sky) {
+        this.sky.skyMesh.visible = false;
+        this.sky.clouds.visible = false;
+      }
+      this.disposeIsland();
+      this.scene.fog = null;
+      this.scene.environmentIntensity = 1;
+      this.hemi.color.setHex(0xffffff);
+      this.hemi.groundColor.setHex(0xcfd8ff);
+      this.hemi.intensity = 1.5;
+      this.sun.color.setHex(0xffffff);
+      this.sun.intensity = 2.2;
+      this.sun.position.set(-8, 14, 6);
+      this.sun.shadow.bias = -0.0005;
+      this.sun.shadow.normalBias = 0.02;
+    }
+    this.fitShadow(this.boardRadius);
+    this.iso.setTight(next ? this.boardRadius : null);
+    this.rebuildBoard();
+    this.invalidateMaterials();
+  }
+
+  /** Pieces and the marble are drawn differently per look and tier; rebuild their views when that changes. */
+  private refreshStyle(): void {
+    this.marble.setStyle(this.look, this.quality, this.env);
+    if (!this.factory.setStyle(this.look, this.quality, this.env)) return;
+    for (const e of this.entries.values()) this.pieces.remove(e.view.group);
+    this.entries.clear();
+    for (const g of this.ghosts.values()) this.scene.remove(g.group);
+    this.ghosts.clear();
+    this.activeGhost = null;
+    this.syncPieces(this.lastAll);
+  }
+
+  private applyMood(): void {
+    const m = MOODS[this.mood];
+    this.sky?.setMood(m);
+    this.scene.fog = new Fog(new Color(m.fog), 72, 130);
+    this.scene.environmentIntensity = m.envIntensity;
+    this.hemi.color.setHex(m.hemiSky);
+    this.hemi.groundColor.setHex(m.hemiGround);
+    this.hemi.intensity = m.hemiIntensity;
+    this.sun.color.setHex(m.sunColor);
+    this.sun.intensity = m.sunIntensity;
+    this.sun.position.set(m.sunPos[0], m.sunPos[1], m.sunPos[2]);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.rebuildIsland();
+  }
+
+  private rebuildIsland(): void {
+    this.disposeIsland();
+    if (!this.next) return;
+    this.island = new Island(this.boardRadius, MOODS[this.mood]);
+    this.scene.add(this.island.group);
+  }
+
+  private disposeIsland(): void {
+    if (!this.island) return;
+    this.scene.remove(this.island.group);
+    this.island.dispose();
+    this.island = null;
+  }
+
+  /** Shader programs depend on tone mapping, environment and the look; ask for fresh ones. */
+  private invalidateMaterials(): void {
+    this.scene.traverse((o) => {
+      const mat = (o as Mesh).material;
+      if (!mat) return;
+      for (const m of Array.isArray(mat) ? mat : [mat]) m.needsUpdate = true;
+    });
+  }
+
+  private applyQuality(): void {
+    const s = qualitySettings(this.look, this.quality);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.maxPixelRatio));
+    this.sun.castShadow = s.shadowSize > 0;
+    if (s.shadowSize > 0 && s.shadowSize !== this.shadowSize) {
+      this.shadowSize = s.shadowSize;
+      this.sun.shadow.mapSize.set(s.shadowSize, s.shadowSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    if (usesPost(this.look, this.quality)) {
+      this.post ??= new PostChain(this.renderer, this.scene, this.iso.camera);
+      this.post.configure(this.quality);
+    } else if (this.post) {
+      this.post.dispose();
+      this.post = null;
+      this.renderer.info.autoReset = true;
+    }
+    this.refreshStyle();
+    this.resize();
+  }
+
   private fitShadow(boardRadius: number): void {
-    const s = boardRadius * 1.9 + 2;
+    // 'next' wraps the shadow camera tightly around the board (hex outline radius + a little).
+    const s = this.next ? boardRadius * Math.sqrt(3) + 1.8 : boardRadius * 1.9 + 2;
     const cam = this.sun.shadow.camera;
     Object.assign(cam, { left: -s, right: s, top: s, bottom: -s });
     cam.updateProjectionMatrix();
@@ -166,14 +331,13 @@ export class GameScene {
    * view and re-fits the camera. The shared piece factory and marble are kept.
    */
   setBoard(boardRadius: number, terrain: readonly TerrainTile[] = []): void {
+    this.boardRadius = boardRadius;
+    this.terrain = terrain;
     this.rockHeights.clear();
     for (const t of terrain) if (t.kind === 'rock') this.rockHeights.set(hexKey(t), Math.max(1, t.height ?? 1));
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
     this.entries.clear();
-    this.scene.remove(this.boardMesh.group);
-    this.boardMesh.dispose();
-    this.boardMesh = new BoardMesh(boardRadius, terrain);
-    this.scene.add(this.boardMesh.group);
+    this.rebuildBoard();
     this.activeId = null;
     this.activeRing.visible = false;
     if (this.activeGhost) this.activeGhost.group.visible = false;
@@ -183,17 +347,35 @@ export class GameScene {
     this.marble.clearConfetti();
     this.fitShadow(boardRadius);
     this.iso.setBoardRadius(boardRadius * Math.sqrt(3));
+    if (this.next) this.iso.setTight(boardRadius);
+    this.rebuildIsland();
+  }
+
+  /** (Re)create the ground for the current look; goal tiles stay hidden under their cups. */
+  private rebuildBoard(): void {
+    this.scene.remove(this.boardMesh.group);
+    this.boardMesh.dispose();
+    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
+    this.scene.add(this.boardMesh.group);
+    for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
   }
 
   resize(): void {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.iso.resize(w, h, this.getInsets());
+    const insets = this.getInsets();
+    this.iso.resize(w, h, insets);
+    if (this.post) {
+      this.post.setSize(w, h, this.renderer.getPixelRatio());
+      const freeH = Math.max(h - insets.top - insets.bottom, 1);
+      this.post.setBand({ centre: 1 - (insets.top + freeH / 2) / h, height: freeH / h });
+    }
   }
 
   /** Make the 3D pieces match `all`. Reuses unchanged views; removed ones are detached. */
   syncPieces(all: readonly Placement[]): void {
+    this.lastAll = all;
     const seen = new Set<string>();
     for (const p of all) {
       seen.add(p.id);
@@ -270,6 +452,7 @@ export class GameScene {
   /** Advance piece turn animations. Cheap: only touches entries that are turning. */
   update(dtMs: number): void {
     this.timeS += dtMs / 1000;
+    if (this.next) this.sky?.update(dtMs / 1000);
     this.boardMesh.update(this.timeS);
     for (const e of this.entries.values()) {
       if (e.turnT >= TURN_MS) continue;
@@ -325,7 +508,8 @@ export class GameScene {
   }
 
   render(): void {
-    this.renderer.render(this.scene, this.iso.camera);
+    if (this.post?.active) this.post.render();
+    else this.renderer.render(this.scene, this.iso.camera);
   }
 
   dispose(): void {
@@ -334,6 +518,9 @@ export class GameScene {
     this.activeRingGeo.dispose();
     this.activeRingMat.dispose();
     this.marble.dispose();
+    this.post?.dispose();
+    this.disposeIsland();
+    this.sky?.dispose();
     this.env.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();

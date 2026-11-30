@@ -215,6 +215,8 @@ body[data-mode='level'] .ui-hint, body[data-mode='level'] .ui-toast { margin-top
 .home-world { margin: 22px 4px 10px; font-size: 22px; font-weight: 800; display: flex; align-items: baseline; gap: 8px; }
 .home-world small { font-size: 14px; font-weight: 700; opacity: 0.6; }
 .home-free { margin-top: 22px; }
+.home-look { display: block; margin: 28px auto 8px; padding: 10px 14px; min-height: 44px; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); opacity: 0.55; background: none; border: 0; cursor: pointer; }
+.home-look[aria-pressed='true'] { opacity: 0.9; }
 .home-free .card-free { grid-column: 1 / -1; }
 
 @media (min-width: 760px) {

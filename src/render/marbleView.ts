@@ -7,7 +7,9 @@ import {
   DynamicDrawUsage,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   Points,
   PointsMaterial,
   Quaternion,
@@ -18,6 +20,8 @@ import {
 } from 'three';
 import { MARBLE_RADIUS, SIM_MAX_TICKS } from '../core/constants';
 import { COLORS } from './palette';
+import { buildNextMarble, type NextMarble } from './marbleNext';
+import type { Look, Quality } from './settings';
 
 function stripedTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -39,6 +43,21 @@ function stripedTexture(): CanvasTexture | null {
   return t;
 }
 
+function blobTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+}
+
 function dotTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -52,6 +71,8 @@ function dotTexture(): CanvasTexture | null {
   return new CanvasTexture(c);
 }
 
+/** 'next' look: the visual marble is a bit bigger than the sim marble (sim radius unchanged). */
+export const VISUAL_SCALE = 1.25;
 const TRAIL_MAX = Math.ceil(SIM_MAX_TICKS / 3) + 2;
 const CONFETTI = 140;
 const GRAVITY = 7;
@@ -60,6 +81,12 @@ export class MarbleView {
   readonly group = new Group();
   readonly marble: Mesh;
   private readonly marbleMat: MeshStandardMaterial;
+  private readonly classicGeo: SphereGeometry;
+  private nextMarble: NextMarble | null = null;
+  private nextQuality: Quality | null = null;
+  private readonly blob: Mesh;
+  private readonly blobMat: MeshBasicMaterial;
+  private readonly blobTex: CanvasTexture | null;
   private readonly tex: Texture | null;
   private readonly dot: Texture | null;
 
@@ -93,7 +120,8 @@ export class MarbleView {
       envMap,
       envMapIntensity: 1.1,
     });
-    this.marble = new Mesh(new SphereGeometry(MARBLE_RADIUS, 24, 16), this.marbleMat);
+    this.classicGeo = new SphereGeometry(MARBLE_RADIUS, 24, 16);
+    this.marble = new Mesh(this.classicGeo, this.marbleMat);
     this.marble.castShadow = true;
     this.marble.visible = false;
 
@@ -128,7 +156,38 @@ export class MarbleView {
     this.confetti.frustumCulled = false;
     this.confetti.visible = false;
 
-    this.group.add(this.marble, this.trail, this.confetti);
+    this.blobTex = blobTexture();
+    this.blobMat = new MeshBasicMaterial({ map: this.blobTex, transparent: true, opacity: 0.55, depthWrite: false, color: 0x0b1840 });
+    this.blob = new Mesh(new PlaneGeometry(MARBLE_RADIUS * 3.4, MARBLE_RADIUS * 3.4).rotateX(-Math.PI / 2), this.blobMat);
+    this.blob.visible = false;
+    this.blob.renderOrder = 2;
+    this.group.add(this.marble, this.blob, this.trail, this.confetti);
+  }
+
+  /** Classic keeps the original striped marble; 'next' swaps in the glass one (per tier). */
+  setStyle(look: Look, quality: Quality, env: Texture | null): void {
+    const want = look === 'next' ? quality : null;
+    if (want === this.nextQuality) return;
+    this.blob.visible = false;
+    this.marble.scale.setScalar(1);
+    if (this.nextMarble) {
+      this.marble.remove(this.nextMarble.outline);
+      if (this.nextMarble.core) this.marble.remove(this.nextMarble.core);
+      this.nextMarble.dispose();
+      this.nextMarble = null;
+    }
+    this.nextQuality = want;
+    if (!want) {
+      this.marble.geometry = this.classicGeo;
+      this.marble.material = this.marbleMat;
+      return;
+    }
+    this.nextMarble = buildNextMarble(want, env);
+    this.marble.geometry = this.nextMarble.geometry;
+    this.marble.material = this.nextMarble.material;
+    if (this.nextMarble.core) this.marble.add(this.nextMarble.core);
+    this.marble.add(this.nextMarble.outline);
+    this.marble.scale.setScalar(VISUAL_SCALE);
   }
 
   private rand(): number {
@@ -153,11 +212,18 @@ export class MarbleView {
     }
     this.last.set(x, y, z);
     this.hasLast = true;
-    this.marble.position.set(x, y, z);
+    // The bigger visual marble is lifted so it still rests on the path (no clipping into the floor).
+    const lift = this.nextQuality ? MARBLE_RADIUS * (VISUAL_SCALE - 1) : 0;
+    this.marble.position.set(x, y + lift, z);
+    if (this.nextQuality) {
+      this.blob.visible = true;
+      this.blob.position.set(x, y - MARBLE_RADIUS + 0.012, z);
+    }
   }
 
   hideMarble(): void {
     this.marble.visible = false;
+    this.blob.visible = false;
     this.hasLast = false;
   }
 
@@ -225,7 +291,11 @@ export class MarbleView {
   }
 
   dispose(): void {
-    this.marble.geometry.dispose();
+    this.nextMarble?.dispose();
+    this.blob.geometry.dispose();
+    this.blobMat.dispose();
+    this.blobTex?.dispose();
+    this.classicGeo.dispose();
     this.marbleMat.dispose();
     this.tex?.dispose();
     this.dot?.dispose();

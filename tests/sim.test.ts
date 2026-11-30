@@ -401,3 +401,86 @@ describe('trampoline', () => {
     expect(res.outcome).toBe('miss');
   });
 });
+
+describe('event stream', () => {
+  const kinds = (pieces: Placement[], terrain?: Layout['terrain']) =>
+    simulate({ pieces, terrain }, { radius: 4 }).events.map((e) => (e.pieceId ? `${e.kind}:${e.pieceId}` : e.kind));
+
+  it('a plain run: enter each piece in order, then goal', () => {
+    const pieces: Placement[] = [
+      { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+      { id: 's1', type: 'straight', q: -2, r: 2, level: 0, rot: 0 },
+      { id: 's2', type: 'straight', q: -1, r: 1, level: 0, rot: 0 },
+      { id: 'g', type: 'goal', q: 0, r: 0, level: 0, rot: 0 },
+    ];
+    expect(kinds(pieces)).toEqual(['enter-piece:start', 'enter-piece:s1', 'enter-piece:s2', 'enter-piece:g', 'goal:g']);
+  });
+
+  it('cannon and catcher: launch, catch, then on to the goal', () => {
+    const pieces: Placement[] = [
+      { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+      { id: 's1', type: 'straight', q: -2, r: 2, level: 0, rot: 0 },
+      { id: 'c', type: 'cannon', q: -1, r: 1, level: 0, rot: 0 },
+      { id: 'k', type: 'catcher', q: 2, r: -2, level: 0, rot: 0 },
+      { id: 'g', type: 'goal', q: 3, r: -3, level: 0, rot: 0 },
+    ];
+    expect(kinds(pieces)).toEqual([
+      'enter-piece:start',
+      'enter-piece:s1',
+      'enter-piece:c',
+      'launch:c',
+      'catch:k',
+      'enter-piece:g',
+      'goal:g',
+    ]);
+  });
+
+  it('trampoline: take-off, bounce, catch', () => {
+    const pieces: Placement[] = [
+      { id: 'start', type: 'start', q: -2, r: 2, level: 1, rot: 0 },
+      { id: 's', type: 'straight', q: -1, r: 1, level: 1, rot: 0 },
+      { id: 't', type: 'trampoline', q: 0, r: 0, level: 0, rot: 0 },
+      { id: 'k', type: 'catcher', q: 2, r: -2, level: 1, rot: 0 },
+      { id: 'g', type: 'goal', q: 3, r: -3, level: 1, rot: 0 },
+    ];
+    const k = kinds(pieces);
+    expect(k.slice(0, 5)).toEqual(['enter-piece:start', 'enter-piece:s', 'take-off:s', 'bounce:t', 'catch:k']);
+    expect(k[k.length - 1]).toBe('goal:g');
+  });
+
+  it('endings: splash, hit-wall and fell each end the stream', () => {
+    const base: Placement[] = [
+      { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+      { id: 's1', type: 'straight', q: -2, r: 2, level: 0, rot: 0 },
+    ];
+    expect(kinds(base, [{ q: -1, r: 1, kind: 'water' }]).at(-1)).toBe('splash');
+    expect(kinds(base).at(-1)).toBe('fell');
+    const cannon: Placement[] = [...base, { id: 'c', type: 'cannon', q: -1, r: 1, level: 0, rot: 0 }];
+    expect(kinds(cannon, [{ q: 0, r: 0, kind: 'rock', height: 3, style: 'wall' }]).at(-1)).toBe('hit-wall');
+  });
+
+  it('events are in tick order, carry positions and speeds, and are identical across runs', () => {
+    const pieces: Placement[] = [
+      { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+      { id: 'l', type: 'lift', q: -2, r: 2, level: 0, rot: 0 },
+      { id: 'c', type: 'cannon', q: -1, r: 1, level: 2, rot: 0 },
+      { id: 'k', type: 'catcher', q: 2, r: -2, level: 2, rot: 0 },
+      { id: 'g', type: 'goal', q: 3, r: -3, level: 2, rot: 0 },
+    ];
+    const terrain: Layout['terrain'] = [
+      { q: -1, r: 1, kind: 'rock', height: 2 },
+      { q: 2, r: -2, kind: 'rock', height: 2 },
+      { q: 3, r: -3, kind: 'rock', height: 2 },
+    ];
+    const a = simulate({ pieces, terrain }, { radius: 4 });
+    const b = simulate({ pieces, terrain }, { radius: 4 });
+    expect(a.events).toEqual(b.events);
+    for (let i = 1; i < a.events.length; i++) expect(a.events[i]!.tick).toBeGreaterThanOrEqual(a.events[i - 1]!.tick);
+    for (const e of a.events) {
+      expect(Number.isFinite(e.pos.x + e.pos.y + e.pos.z + e.speed)).toBe(true);
+      expect(e.tick).toBeLessThanOrEqual(a.ticks);
+    }
+    const launch = a.events.find((e) => e.kind === 'launch')!;
+    expect(launch.speed).toBeGreaterThan(5);
+  });
+});
