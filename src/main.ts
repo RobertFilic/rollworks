@@ -1,6 +1,10 @@
 /** Wire-up: state, scene, UI, input, and the frame loop. */
 import { BuildState, type Tool } from './build/buildState';
+import { EventFx } from './build/eventFx';
+import { reducedMotion } from './build/motion';
 import { Playback } from './build/playback';
+import { ORBIT_MS, RunCamera, Shake, SlowMo } from './camera/runCamera';
+import { RunFx } from './render/runFx';
 import { pickHex } from './build/pick';
 import { bindPointer } from './build/pointerInput';
 import { levelSetup, SANDBOX } from './build/sandbox';
@@ -48,7 +52,10 @@ function boot(): void {
   let state = new BuildState(SANDBOX);
   let level: LevelFile | null = null;
   let route: Route | null = null;
-  let winTimer = 0;
+  /** Frame-time countdowns (ms) so they follow the animation, not the wall clock. */
+  let winDelay = -1;
+  let winInfo: { stars: number; hasNext: boolean } | null = null;
+  let releaseDelay = -1;
   let phase: UiPhase = 'building';
   let playback: Playback | null = null;
   let hover: Hex | null = null;
@@ -107,6 +114,29 @@ function boot(): void {
   });
 
   const gs = new GameScene(canvas, state.radius, () => ui.insets());
+  // Run camera, slow motion and event effects ('next' look only; classic never touches them).
+  const runCam = new RunCamera();
+  const shake = new Shake();
+  const slow = new SlowMo();
+  const runFx = new RunFx(gs, runCam, shake, slow, () => quality === 'low');
+  const eventFx = new EventFx(runFx.handle);
+  let viewDirty = false;
+  const marblePos = { x: 0, y: 0, z: 0 };
+
+  function cancelPending(): void {
+    winDelay = -1;
+    winInfo = null;
+    releaseDelay = -1;
+  }
+
+  /** Drop every run effect and ease the camera back to the build view. */
+  function resetRun(): void {
+    runCam.release();
+    slow.cancel();
+    eventFx.reset();
+    gs.resetMachines();
+    gs.particles.clear();
+  }
   const overlay = new FpsOverlay(root);
   const badge = new PreviewBadge(root);
 
@@ -162,8 +192,9 @@ function boot(): void {
 
   /** Swap in a fresh BuildState for a level (or the sandbox) and rebuild the board. */
   function openBoard(next: BuildState, lv: LevelFile | null): void {
-    window.clearTimeout(winTimer);
+    cancelPending();
     playback = null;
+    resetRun();
     phase = 'building';
     hover = null;
     state = next;
@@ -181,6 +212,7 @@ function boot(): void {
     gs.syncPieces(state.all);
     gs.setActive(null);
     ui.setPhase('building');
+    gs.setAimVisible(true);
     ui.setLevel(lv ? { order: lv.order, name: lv.name } : null);
     ui.setTool(state.tool);
     ui.setTray(state);
@@ -193,8 +225,9 @@ function boot(): void {
     if (route && sameRoute(route, r)) return;
     route = r;
     if (r.kind === 'home') {
-      window.clearTimeout(winTimer);
+      cancelPending();
       playback = null;
+      resetRun();
       gs.marble.hideMarble();
       ui.hideWin();
       home.show();
@@ -249,6 +282,7 @@ function boot(): void {
 
   function setPhase(p: UiPhase): void {
     phase = p;
+    gs.setAimVisible(p === 'building');
     ui.setPhase(p);
   }
 
@@ -257,11 +291,16 @@ function boot(): void {
     gs.marble.clearConfetti();
     ui.hideMessage();
     ui.hideWin();
-    window.clearTimeout(winTimer);
+    cancelPending();
     hover = null;
     state.deactivate();
     updateGhost();
     playback = new Playback(state.toLayout(), state.radius);
+    resetRun();
+    const motion = look === 'next' && !reducedMotion();
+    runCam.enabled = motion;
+    slow.enabled = motion;
+    runCam.follow();
     setPhase('running');
   }
 
@@ -273,27 +312,33 @@ function boot(): void {
     gs.marble.clearConfetti();
     ui.hideMessage();
     ui.hideWin();
-    window.clearTimeout(winTimer);
+    cancelPending();
     playback = null;
+    resetRun();
     setPhase('building');
   }
 
   function finish(pb: Playback): void {
     setPhase('finished');
     if (pb.outcome === 'goal') {
-      gs.marble.burst(goalPos.x, goalPos.y + 0.3, goalPos.z);
+      // The next look bursts its own confetti from the 'goal' event; classic keeps the old burst.
+      if (look !== 'next') gs.marble.burst(goalPos.x, goalPos.y + 0.3, goalPos.z);
       if (level) {
         const lv = level;
         const stars = starsFor(lv, true, state.placedCount());
         recordStars(lv.id, stars);
         const hasNext = LEVELS.findIndex((l) => l.id === lv.id) < LEVELS.length - 1;
-        // Let the confetti be seen before the card covers the board.
-        winTimer = window.setTimeout(() => ui.showWin({ stars, hasNext }), 900);
+        // Let the confetti (and the camera orbit) be seen before the card covers the board.
+        const orbiting = look === 'next' && runCam.mode === 'orbit';
+        winInfo = { stars, hasNext };
+        winDelay = orbiting ? ORBIT_MS + 150 : 900;
       } else {
         ui.showMessage('win', 'win');
       }
     } else {
       gs.marble.showTrail(pb.trail, pb.trailCount);
+      // Let the camera settle back so the whole board and the ghost trail are in view.
+      releaseDelay = 700;
       const reason = pb.missReason;
       ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss');
     }
@@ -346,18 +391,55 @@ function boot(): void {
   ro.observe(ui.top);
 
   let last = performance.now();
+  /** Dev only (screenshots): scales frame time, e.g. `__rw.dev.timeScale = 0.2` for slow motion. */
+  const dev = { timeScale: 1 };
   function frame(now: number): void {
-    const dtMs = Math.min(now - last, 100);
+    const dtMs = Math.min(now - last, 100) * (import.meta.env.DEV ? dev.timeScale : 1);
     last = now;
     gs.iso.update(dtMs);
     gs.update(dtMs);
     ui.setFloatingTurn(phase === 'building' && !gs.iso.animating ? gs.activeScreenPos() : null);
+    if (winDelay >= 0) {
+      winDelay -= dtMs;
+      if (winDelay < 0 && winInfo) {
+        const info = winInfo;
+        winInfo = null;
+        const flyFrom = look === 'next' && !reducedMotion() ? { ...gs.worldToScreen(goalPos.x, goalPos.y + 0.3, goalPos.z) } : undefined;
+        ui.showWin({ ...info, flyFrom });
+      }
+    }
+    if (releaseDelay >= 0) {
+      releaseDelay -= dtMs;
+      if (releaseDelay < 0) runCam.release();
+    }
+    const isNext = look === 'next';
     if (playback) {
-      if (playback.running) playback.advance(dtMs / 1000);
+      // Slow motion stretches playback time only; the simulation steps exactly as before.
+      const simDt = isNext ? slow.step(dtMs / 1000) : dtMs / 1000;
+      if (playback.running) playback.advance(simDt);
+      if (isNext) eventFx.pump(playback);
       const a = playback.alpha;
       const { prev, cur } = playback;
-      gs.marble.setMarble(prev.x + (cur.x - prev.x) * a, prev.y + (cur.y - prev.y) * a, prev.z + (cur.z - prev.z) * a);
+      marblePos.x = prev.x + (cur.x - prev.x) * a;
+      marblePos.y = prev.y + (cur.y - prev.y) * a;
+      marblePos.z = prev.z + (cur.z - prev.z) * a;
+      gs.marble.setMarble(marblePos.x, marblePos.y, marblePos.z);
       if (phase === 'running' && !playback.running) finish(playback);
+    }
+    if (isNext) {
+      runCam.update(dtMs / 1000, playback ? marblePos : null);
+      shake.update(dtMs / 1000);
+      const active = runCam.active || shake.active;
+      if (active || viewDirty) {
+        gs.iso.setView(runCam.fx, runCam.fy, runCam.fz, runCam.zoom, runCam.orbit, shake.x, shake.y);
+        viewDirty = active;
+      }
+    } else if (viewDirty) {
+      runCam.release();
+      runCam.fx = runCam.fy = runCam.fz = runCam.orbit = 0;
+      runCam.zoom = 1;
+      gs.iso.setView(0, 0, 0, 1, 0, 0, 0);
+      viewDirty = false;
     }
     gs.marble.update(dtMs / 1000);
     if (route?.kind !== 'home') {
@@ -380,6 +462,7 @@ function boot(): void {
 
   if (import.meta.env.DEV) {
     const hook = {
+      dev,
       gs,
       ui,
       play,

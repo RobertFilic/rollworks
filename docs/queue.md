@@ -26,7 +26,9 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 | Q14 | 🟡 | Level editor: review the clickable mockup (Land → Build → Puzzle → Test → Share, link + QR sharing, aim preview for cannons/trampolines) | You | https://claude.ai/artifact/Y9GhGnhmDtcYRSggaB3YLF |
 
 
-| Q16 | 🔴 | **Gate A: style frame.** Play the new look on your phone and tablet, approve or redirect before animation work | You | `…/rollworks/#level=w2-10&look=next&fps`, or the "New look (preview)" toggle on the home screen |
+
+| Q17 | 🔴 | **Scope 5: device check.** Open the new look with `&fps` on your phone and tablet, play 3 levels, tell me fps and anything that stutters | You | `…/rollworks/#level=w2-02&look=next&fps` |
+| Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
 
 ## Ideas (things you may not have considered)
 
@@ -44,6 +46,8 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — New look scopes 3 and 4: building animations, aim preview, marble eyes and expressions, machine reactions, follow-cam with slow-mo, win orbit, scenery on the island rim.
+- 2026-11-30 — Gate A passed: director approved the new look (scopes 0–2) and started scopes 3 and 4.
 - 2026-11-30 — Director approved the roadmap (M1–M7) and the New Look plan. M1 scope 0 started.
 - 2026-11-29 — World 2 "Wild Valley": lift, cannon, catcher, trampoline; water, gaps, hills, walls of mixed heights; 10 hard levels (par 3–9). Lead review retuned the cannon arc (walls ≤ 2 jumpable, ≥ 3 crash) and replaced a hidden sim rule with a powered cannon feed. All 18 levels played to the goal in a phone browser.
 - 2026-11-29 — Level mode: home screen, 8 world-1 levels, tray counts, stars, win card, saved progress, `#level=` links. Lead review caught an unbuildable Grand Tour solution (a piece floating with nothing under it); fixed, and a "can a kid build it" test was added for every level.
