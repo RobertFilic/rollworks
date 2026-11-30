@@ -10,7 +10,7 @@ import { bindPointer } from './build/pointerInput';
 import { levelSetup, SANDBOX } from './build/sandbox';
 import { hexToWorld } from './core/hex';
 import type { Hex, LevelFile, MissReason } from './core/types';
-import { LEVELS, starsFor } from './levels';
+import { bellRimHeights, LEVELS, starsFor } from './levels';
 import { GameScene } from './render/scene';
 import { moodForWorld } from './render/mood';
 import { GameUI, type UiPhase } from './ui/ui';
@@ -157,6 +157,7 @@ function boot(): void {
     eventFx.reset();
     sound.endRun();
     gs.resetMachines();
+    gs.resetBells();
     gs.particles.clear();
   }
   const overlay = new FpsOverlay(root);
@@ -235,6 +236,8 @@ function boot(): void {
     gs.setMood(moodForWorld(lv?.world));
     sound.setBed(lv?.world ?? 1);
     gs.setBoard(state.radius, state.terrain);
+    // Bells after setBoard, which clears them.
+    gs.setBells(lv?.bells, lv?.melody, lv ? bellRimHeights(lv) : undefined);
     gs.syncPieces(state.all);
     gs.setActive(null);
     ui.setPhase('building');
@@ -461,6 +464,7 @@ function boot(): void {
       if (playback.running) playback.advance(simDt);
       for (let ev = playback.nextEvent(); ev !== null; ev = playback.nextEvent()) {
         sound.event(ev);
+        if (ev.kind === 'bell' && ev.bell) gs.ringBell(ev.bell.index);
         if (isNext) eventFx.dispatch(ev);
       }
       {

@@ -31,6 +31,9 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 
 
+| Q23 | 🔴 | **M2 gate: listen!** Play with sound on (iPhone side switch off silent mode). Do kids replay a run just to hear it? Is anything too loud, harsh or annoying? Try World 3 "Music Hills" | You | Home → Music Hills |
+| Q24 | 🟢 | Bells are a bit small and their arms subtle on pale tiles; World 3 reuses the Meadow sky (could get its own "music" mood) | Design | World 3 on a phone |
+
 ## Ideas (things you may not have considered)
 
 | Id | Pri | Idea | From |
@@ -47,6 +50,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — M2: procedural sound engine (a tune per machine), sound design, mute button; bells and melody goal; World 3 "Music Hills" (5 levels). All 5 played to the goal in the browser with every bell sounding.
 - 2026-11-30 — Gate B passed: the new look is the default for everyone (classic via `#look=classic` or the home toggle). M1 done; M2 "every machine plays a song" started (docs/plans/m2-music.md).
 - 2026-11-30 — Director iPhone feedback: trees no longer float (sway bug), realistic Gerstner water with depth tint and glints, cartoon volumetric smoke, cinematic slow motion with push-in, streak and vignette. Budget unchanged (+1 draw during slow-mo).
 - 2026-11-30 — Scope 5 device check: director's iPhone holds a constant ~69 fps on the new look after tuning.

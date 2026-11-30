@@ -53,7 +53,7 @@ const FRAMES = DIGITS + 1;
 const TICK = DIGITS;
 
 const GOLD = 0xffc83a;
-const POST = 0xfff0d6;
+const POST = 0xf3d6a8;
 /** Friendly badge colours, cycled by tune position. */
 const BADGE_COLORS = ['#ff5a7a', '#ffa31a', '#3aa0ff', '#a86bff', '#16c4b2', '#f2634f', '#3ccf6e', '#ff4fc8'] as const;
 
@@ -344,7 +344,7 @@ export class BellsView {
       bellGeo = new SphereGeometry(0.2, 14, 10);
       bellGeo.translate(0, -0.2, 0);
     } else bellGeo = bellGeometry(seg);
-    const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.28, metalness: classic ? 0.1 : 0.75, envMapIntensity: 0.9, side: DoubleSide });
+    const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.28, metalness: classic ? 0.1 : 0.75, envMapIntensity: 0.9, side: DoubleSide, emissive: 0x7a4a00, emissiveIntensity: 0.45 });
     this.bellMesh = new InstancedMesh(bellGeo, bellMat, n);
     this.bellMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.bellMesh.castShadow = true;
@@ -355,7 +355,7 @@ export class BellsView {
 
     if (!classic) {
       // Posts: unit cylinders from y = 0 up to 1, scaled to the height of each bell.
-      const postGeo = new CylinderGeometry(0.035, 0.05, 1, 8, 1);
+      const postGeo = new CylinderGeometry(0.05, 0.07, 1, 8, 1);
       postGeo.translate(0, 0.5, 0);
       const postMat = new MeshStandardMaterial({ color: POST, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.3 });
       this.postMesh = new InstancedMesh(postGeo, postMat, n);
@@ -372,7 +372,7 @@ export class BellsView {
         new Vector3(0.76, 0.1, 0),
         new Vector3(POST_DIST - 0.02, 0.0, 0),
       ]);
-      const armGeo = new TubeGeometry(curve, 20, 0.032, 6, false);
+      const armGeo = new TubeGeometry(curve, 20, 0.05, 8, false);
       this.armMesh = new InstancedMesh(armGeo, postMat, n);
       this.armMesh.castShadow = true;
       this.armMesh.frustumCulled = false;
