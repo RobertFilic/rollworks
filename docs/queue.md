@@ -30,7 +30,6 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 | Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
 
 
-| Q22 | 🔴 | **Gate B: make the new look the default?** Re-check on the iPhone first: water, cannon smoke + slow motion (~2.5 s, too long?), trampoline, trees no longer floating, fps | You | `…/rollworks/#level=w2-02&look=next&fps`, `#level=w2-06&look=next` |
 
 ## Ideas (things you may not have considered)
 
@@ -48,6 +47,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — Gate B passed: the new look is the default for everyone (classic via `#look=classic` or the home toggle). M1 done; M2 "every machine plays a song" started (docs/plans/m2-music.md).
 - 2026-11-30 — Director iPhone feedback: trees no longer float (sway bug), realistic Gerstner water with depth tint and glints, cartoon volumetric smoke, cinematic slow motion with push-in, streak and vignette. Budget unchanged (+1 draw during slow-mo).
 - 2026-11-30 — Scope 5 device check: director's iPhone holds a constant ~69 fps on the new look after tuning.
 - 2026-11-30 — New look scopes 3 and 4: building animations, aim preview, marble eyes and expressions, machine reactions, follow-cam with slow-mo, win orbit, scenery on the island rim.

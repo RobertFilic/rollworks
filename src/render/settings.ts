@@ -5,7 +5,8 @@
 export type Look = 'classic' | 'next';
 export type Quality = 'low' | 'medium' | 'high';
 
-export const DEFAULT_LOOK: Look = 'classic';
+/** The new look is the default since Gate B (2026-11-30); 'classic' stays as a fallback via #look=classic or the home toggle. */
+export const DEFAULT_LOOK: Look = 'next';
 
 export function asLook(v: unknown): Look | null {
   return v === 'classic' || v === 'next' ? v : null;

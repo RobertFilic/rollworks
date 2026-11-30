@@ -507,8 +507,8 @@ describe('look and quality settings', () => {
     expect(resolveLook('classic', 'next')).toBe('classic');
     expect(resolveLook(null, 'next')).toBe('next');
     expect(resolveLook('bogus', 'next')).toBe('next');
-    expect(resolveLook(null, null)).toBe('classic');
-    expect(resolveLook('bogus', 'bogus')).toBe('classic');
+    expect(resolveLook(null, null)).toBe('next');
+    expect(resolveLook('bogus', 'bogus')).toBe('next');
   });
   it('quality: hash > stored, null when unknown', () => {
     expect(resolveQuality('low', 'high')).toBe('low');

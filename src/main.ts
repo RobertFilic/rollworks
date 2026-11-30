@@ -33,7 +33,7 @@ import {
   type Look,
   type Quality,
 } from './render/settings';
-import { FpsOverlay, PreviewBadge } from './ui/devOverlay';
+import { FpsOverlay } from './ui/devOverlay';
 
 
 const MISS_KEYS: Record<MissReason, StringKey> = {
@@ -148,7 +148,6 @@ function boot(): void {
     gs.particles.clear();
   }
   const overlay = new FpsOverlay(root);
-  const badge = new PreviewBadge(root);
 
   // Look and quality: hash > remembered > default (quality: measured when unknown).
 
@@ -156,7 +155,6 @@ function boot(): void {
     const params = parseParams(location.hash);
     gs.setLook(look);
     gs.setQuality(quality);
-    badge.set(look);
     overlay.setEnabled(params.fps);
     overlay.setInfo(look, qualityKnown ? quality : 'auto', adaptDrops);
   }
