@@ -202,12 +202,50 @@ export interface MarbleState {
   pathIndex: number | null;
 }
 
+/**
+ * Something that happened during a run, for animation and sound. Emitted by the
+ * simulation in tick order; deterministic like everything else it produces.
+ * - enter-piece: the marble rolled onto a piece's track (including the start at tick 0).
+ * - take-off:    it left a track through an open end and is now flying/falling.
+ * - launch:      a cannon fired it.          - bounce: a trampoline threw it.
+ * - catch:       a catcher funnel caught it. - land:   it landed on a track from the air.
+ * - goal:        it reached the goal.        - splash / hit-wall / fell / stuck / timeout: the run ended
+ *   without the goal (fell = landed on the ground, a hilltop, fell into a gap or off the board).
+ */
+export type SimEventKind =
+  | 'enter-piece'
+  | 'take-off'
+  | 'launch'
+  | 'bounce'
+  | 'catch'
+  | 'land'
+  | 'goal'
+  | 'splash'
+  | 'hit-wall'
+  | 'fell'
+  | 'stuck'
+  | 'timeout';
+
+export interface SimEvent {
+  tick: number;
+  kind: SimEventKind;
+  /** The piece involved, if any (the piece entered, the cannon, the trampoline, …). */
+  pieceId: string | null;
+  pieceType: PieceType | null;
+  /** Marble centre when it happened. */
+  pos: Vec3;
+  /** Marble speed (world units / s) when it happened. */
+  speed: number;
+}
+
 export interface SimResult {
   outcome: Exclude<SimOutcome, 'running'>;
   missReason: MissReason | null;
   ticks: number;
   /** Marble centre sampled every tick, for replay and the ghost trail. */
   trail: Vec3[];
+  /** Everything that happened, in order. */
+  events: SimEvent[];
   final: MarbleState;
 }
 

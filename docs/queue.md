@@ -25,7 +25,6 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 | Q14 | 🟡 | Level editor: review the clickable mockup (Land → Build → Puzzle → Test → Share, link + QR sharing, aim preview for cannons/trampolines) | You | https://claude.ai/artifact/Y9GhGnhmDtcYRSggaB3YLF |
 
-| Q15 | 🔴 | Approve the roadmap (M1–M7) and its first milestone, the "New Look" plan (scopes 0–6, two gates) | You | `docs/plans/roadmap.md`, `docs/plans/new-look.md` |
 
 ## Ideas (things you may not have considered)
 
@@ -43,6 +42,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-11-30 — Director approved the roadmap (M1–M7) and the New Look plan. M1 scope 0 started.
 - 2026-11-29 — World 2 "Wild Valley": lift, cannon, catcher, trampoline; water, gaps, hills, walls of mixed heights; 10 hard levels (par 3–9). Lead review retuned the cannon arc (walls ≤ 2 jumpable, ≥ 3 crash) and replaced a hidden sim rule with a powered cannon feed. All 18 levels played to the goal in a phone browser.
 - 2026-11-29 — Level mode: home screen, 8 world-1 levels, tray counts, stars, win card, saved progress, `#level=` links. Lead review caught an unbuildable Grand Tour solution (a piece floating with nothing under it); fixed, and a "can a kid build it" test was added for every level.
 - 2026-11-29 — Turning placed pieces on the board, with a touch preview and tray icons that show direction.
