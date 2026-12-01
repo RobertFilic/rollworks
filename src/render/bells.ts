@@ -1,5 +1,5 @@
 /**
- * Bells over hexes (melody levels, M2). Golden toy bells hanging from a little curved cream post,
+ * Bells over hexes (melody levels, M2). Golden toy bells hanging from a little curved dark-brown post,
  * one InstancedMesh each for bells, posts and arms, plus one billboard InstancedMesh for the
  * numbered badges (1, 2, 3 ... = the order of the tune; a green tick once that note has been
  * played). ~4 draw calls however many bells there are. 'classic' look: a plain gold ball, no arch.
@@ -37,14 +37,14 @@ import { reducedMotion } from '../build/motion';
 import type { Look, Quality } from './settings';
 
 /** Bell size on screen: a hex is 2 wide, a phone shows ~14 of them across. */
-const BELL_SCALE = 1.45;
+const BELL_SCALE = 2.04; // 1.4x the first version (1.45)
 /** Local bell height (top at y = 0, rim at y = -BELL_H), before BELL_SCALE. */
 const BELL_H = 0.36;
 /** Distance from the hex centre to the post, along the chosen side. */
 const POST_DIST = 0.84;
-const BADGE_SIZE = 0.62;
+const BADGE_SIZE = 0.78;
 /** Badge centre above the hang point. */
-const BADGE_LIFT = 0.5;
+const BADGE_LIFT = 0.62;
 const SWING_SECONDS = 1.6;
 const FLASH_SECONDS = 0.55;
 /** Frames in the badge atlas: digits 1..8 then the tick. */
@@ -53,7 +53,8 @@ const FRAMES = DIGITS + 1;
 const TICK = DIGITS;
 
 const GOLD = 0xffc83a;
-const POST = 0xf3d6a8;
+/** Dark warm wood-brown: reads against the pale tiles (the old cream disappeared). */
+const POST = 0x8a4a26;
 /** Friendly badge colours, cycled by tune position. */
 const BADGE_COLORS = ['#ff5a7a', '#ffa31a', '#3aa0ff', '#a86bff', '#16c4b2', '#f2634f', '#3ccf6e', '#ff4fc8'] as const;
 
@@ -341,8 +342,8 @@ export class BellsView {
     // Bells (or plain gold balls in the classic look).
     let bellGeo: BufferGeometry;
     if (classic) {
-      bellGeo = new SphereGeometry(0.2, 14, 10);
-      bellGeo.translate(0, -0.2, 0);
+      bellGeo = new SphereGeometry(0.18, 14, 10);
+      bellGeo.translate(0, -0.18, 0);
     } else bellGeo = bellGeometry(seg);
     const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.28, metalness: classic ? 0.1 : 0.75, envMapIntensity: 0.9, side: DoubleSide, emissive: 0x7a4a00, emissiveIntensity: 0.45 });
     this.bellMesh = new InstancedMesh(bellGeo, bellMat, n);
@@ -355,9 +356,9 @@ export class BellsView {
 
     if (!classic) {
       // Posts: unit cylinders from y = 0 up to 1, scaled to the height of each bell.
-      const postGeo = new CylinderGeometry(0.05, 0.07, 1, 8, 1);
+      const postGeo = new CylinderGeometry(0.085, 0.115, 1, 10, 1);
       postGeo.translate(0, 0.5, 0);
-      const postMat = new MeshStandardMaterial({ color: POST, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.3 });
+      const postMat = new MeshStandardMaterial({ color: POST, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.3 });
       this.postMesh = new InstancedMesh(postGeo, postMat, n);
       this.postMesh.castShadow = true;
       this.postMesh.frustumCulled = false;
@@ -372,7 +373,7 @@ export class BellsView {
         new Vector3(0.76, 0.1, 0),
         new Vector3(POST_DIST - 0.02, 0.0, 0),
       ]);
-      const armGeo = new TubeGeometry(curve, 20, 0.05, 8, false);
+      const armGeo = new TubeGeometry(curve, 20, 0.085, 10, false);
       this.armMesh = new InstancedMesh(armGeo, postMat, n);
       this.armMesh.castShadow = true;
       this.armMesh.frustumCulled = false;

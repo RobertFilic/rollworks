@@ -4,6 +4,7 @@
  * instanced low-poly mesh orbiting slowly around and below the island.
  */
 import {
+  Group,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -12,7 +13,11 @@ import {
   Mesh,
   MeshStandardMaterial,
   Object3D,
+  ExtrudeGeometry,
+  Shape,
   ShaderMaterial,
+  MeshBasicMaterial,
+  DoubleSide,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MoodDef } from './mood';
@@ -98,6 +103,41 @@ function cloudGeometry(): BufferGeometry {
   return merged;
 }
 
+/** Drifting music notes (quarter and eighth), flat shapes with a little depth so they read from any side. */
+const NOTES: ReadonlyArray<{ angle: number; radius: number; y: number; scale: number; speed: number; eighth: boolean; phase: number }> = [
+  { angle: 0.0, radius: 9.5, y: -1.0, scale: 0.8, speed: 0.016, eighth: false, phase: 0.0 },
+  { angle: 0.7, radius: 11, y: 1.6, scale: 0.9, speed: 0.012, eighth: true, phase: 1.3 },
+  { angle: 1.5, radius: 9, y: -2.6, scale: 0.7, speed: 0.018, eighth: true, phase: 2.1 },
+  { angle: 2.3, radius: 10.5, y: 0.4, scale: 0.85, speed: 0.013, eighth: false, phase: 3.0 },
+  { angle: 3.0, radius: 9.5, y: 2.2, scale: 0.8, speed: 0.015, eighth: true, phase: 0.6 },
+  { angle: 3.8, radius: 12, y: -1.6, scale: 0.95, speed: 0.011, eighth: false, phase: 4.1 },
+  { angle: 4.5, radius: 9, y: 0.9, scale: 0.7, speed: 0.017, eighth: true, phase: 5.2 },
+  { angle: 5.3, radius: 11, y: -3.2, scale: 0.9, speed: 0.012, eighth: false, phase: 2.7 },
+];
+
+function noteGeometry(eighth: boolean): BufferGeometry {
+  const head = new Shape();
+  head.absellipse(0, 0, 0.3, 0.22, 0, Math.PI * 2, false, 0.5);
+  const stem = new Shape();
+  stem.moveTo(0.22, 0.05);
+  stem.lineTo(0.34, 0.05);
+  stem.lineTo(0.34, 1.35);
+  stem.lineTo(0.22, 1.35);
+  stem.closePath();
+  const shapes = [head, stem];
+  if (eighth) {
+    const flag = new Shape();
+    flag.moveTo(0.34, 1.35);
+    flag.bezierCurveTo(0.7, 1.15, 0.85, 0.85, 0.72, 0.5);
+    flag.bezierCurveTo(0.66, 0.85, 0.5, 1.0, 0.34, 1.0);
+    flag.closePath();
+    shapes.push(flag);
+  }
+  const g = new ExtrudeGeometry(shapes, { depth: 0.16, bevelEnabled: false, curveSegments: 8 });
+  g.translate(0, -0.6, -0.08);
+  return g;
+}
+
 export class Sky {
   private readonly skyMat: ShaderMaterial;
   readonly skyMesh: Mesh;
@@ -106,6 +146,11 @@ export class Sky {
   readonly clouds: InstancedMesh;
   private readonly dummy = new Object3D();
   private t = 0;
+  /** Music notes (World 3 only): two instanced meshes, hidden for other moods. */
+  readonly notes: Group;
+  private readonly noteGeos = [noteGeometry(false), noteGeometry(true)];
+  private readonly noteMat = new MeshBasicMaterial({ color: 0xfff0b8, side: DoubleSide, transparent: true, opacity: 0.9, fog: false });
+  private readonly noteMeshes: InstancedMesh[];
 
   constructor() {
     this.skyMat = new ShaderMaterial({
@@ -127,6 +172,15 @@ export class Sky {
     this.clouds.frustumCulled = false;
     this.clouds.castShadow = false;
     this.clouds.receiveShadow = false;
+    this.noteMeshes = [false, true].map((eighth, k) => {
+      const m = new InstancedMesh(this.noteGeos[k]!, this.noteMat, NOTES.filter((n) => n.eighth === eighth).length);
+      m.frustumCulled = false;
+      return m;
+    });
+    this.notes = new Group();
+    this.notes.name = 'music-notes';
+    this.notes.add(...this.noteMeshes);
+    this.notes.visible = false;
     this.layout();
   }
 
@@ -144,6 +198,8 @@ export class Sky {
     // Underside tint rides on the vertex colours; the shade colour lifts it toward the mood.
     this.cloudMat.emissive.setHex(m.cloudShade);
     this.cloudMat.emissiveIntensity = 0.28;
+    this.notes.visible = m.notes !== undefined;
+    if (m.notes !== undefined) this.noteMat.color.setHex(m.notes);
   }
 
   /** Drift the clouds around the island. Allocation-free. */
@@ -164,6 +220,19 @@ export class Sky {
       this.clouds.setMatrixAt(i, d.matrix);
     }
     this.clouds.instanceMatrix.needsUpdate = true;
+    if (!this.notes.visible) return;
+    const idx = [0, 0];
+    for (const n of NOTES) {
+      const a = n.angle + n.speed * this.t;
+      const bob = Math.sin(this.t * 0.7 + n.phase) * 0.35;
+      d.position.set(Math.cos(a) * n.radius, n.y + bob, Math.sin(a) * n.radius);
+      d.rotation.set(0, -a + Math.PI / 2 + Math.sin(this.t * 0.4 + n.phase) * 0.5, Math.sin(this.t * 0.6 + n.phase) * 0.12);
+      d.scale.setScalar(n.scale * 1.15);
+      d.updateMatrix();
+      const k = n.eighth ? 1 : 0;
+      this.noteMeshes[k]!.setMatrixAt(idx[k]!++, d.matrix);
+    }
+    for (const m of this.noteMeshes) m.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
@@ -172,6 +241,9 @@ export class Sky {
     this.cloudGeo.dispose();
     this.cloudMat.dispose();
     this.clouds.dispose();
+    for (const g of this.noteGeos) g.dispose();
+    this.noteMat.dispose();
+    for (const m of this.noteMeshes) m.dispose();
   }
 }
 

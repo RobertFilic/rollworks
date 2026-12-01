@@ -2,7 +2,15 @@
  * Per-world atmosphere for the 'next' look: sky gradient, light colours, cloud tint and
  * the island's grass / soil / rock colours. Pure data; the scene applies it.
  */
+/** Moods the board and scenery know (their palettes). */
 export type Mood = 'meadow' | 'valley';
+/** Every atmosphere: the board and scenery palettes plus the World 3 music dusk (see `paletteMood`). */
+export type WorldMood = Mood | 'music';
+
+/** The board / scenery palette a world mood uses (the music dusk reuses the meadow's). */
+export function paletteMood(m: WorldMood): Mood {
+  return m === 'music' ? 'meadow' : m;
+}
 
 export interface MoodDef {
   /** Sky gradient, top of the screen to the bottom (warm horizon last). */
@@ -20,6 +28,8 @@ export interface MoodDef {
   envIntensity: number;
   cloud: number;
   cloudShade: number;
+  /** Colour of the drifting music notes among the clouds; absent = no notes. */
+  notes?: number;
   island: {
     grassTop: number;
     grassSide: number;
@@ -31,7 +41,7 @@ export interface MoodDef {
   };
 }
 
-export const MOODS: Readonly<Record<Mood, MoodDef>> = {
+export const MOODS: Readonly<Record<WorldMood, MoodDef>> = {
   // World 1: bright morning.
   meadow: {
     skyTop: 0x62b0f0,
@@ -82,9 +92,35 @@ export const MOODS: Readonly<Record<Mood, MoodDef>> = {
       rockC: 0x86627c,
     },
   },
+  // World 3: music dusk. Lavender-to-pink sky, warm gold key light, cooler lavender fill, drifting notes.
+  music: {
+    skyTop: 0x8f86dc,
+    skyMid: 0xe7a6dc,
+    skyBottom: 0xffd9c2,
+    fog: 0xe8c6e6,
+    sunColor: 0xffe4ac,
+    sunIntensity: 2.7,
+    sunPos: [-9, 12, 6],
+    hemiSky: 0xcfe0ff,
+    hemiGround: 0xf2dcea,
+    hemiIntensity: 0.95,
+    envIntensity: 0.18,
+    cloud: 0xfff2fa,
+    cloudShade: 0xe2b4e0,
+    notes: 0xfff0b8,
+    island: {
+      grassTop: 0x8fdc88,
+      grassSide: 0x62b86a,
+      soil: 0x9a6a5e,
+      soilDark: 0x68424c,
+      rockA: 0xd8b6c0,
+      rockB: 0xa59ab4,
+      rockC: 0x7a72a0,
+    },
+  },
 };
 
-/** World 1 and free build are Meadow; world 2 is the Wild Valley. */
-export function moodForWorld(world: number | null | undefined): Mood {
-  return world === 2 ? 'valley' : 'meadow';
+/** World 1 and free build are Meadow; world 2 is the Wild Valley; world 3 is the music dusk. */
+export function moodForWorld(world: number | null | undefined): WorldMood {
+  return world === 2 ? 'valley' : world === 3 ? 'music' : 'meadow';
 }

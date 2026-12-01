@@ -5,7 +5,7 @@
  */
 import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three';
 import { aimsFor, type Aim } from '../build/aimPreview';
-import type { Placement } from '../core/types';
+import type { Placement, TerrainTile } from '../core/types';
 import { CATCHER_RADIUS } from '../track/pieces';
 
 const MAX_AIMS = 10;
@@ -16,6 +16,9 @@ const RING_R = CATCHER_RADIUS * 0.78;
 const GREEN = new Color(0x38d66b);
 const WHITE = new Color(0xffffff);
 const AIM_WHITE = new Color(0xffe27a);
+const RED = new Color(0xff3b30);
+/** Half-length of the red cross (world units); 6 dots per diagonal + the centre = 13 <= RING_DOTS. */
+const X_SIZE = 0.42;
 const HALO = 1.55;
 
 export class AimView {
@@ -50,8 +53,8 @@ export class AimView {
   }
 
   /** Recompute for the current pieces (cheap; call when they change). */
-  setPlacements(all: readonly Placement[]): void {
-    this.aims = aimsFor(all).slice(0, MAX_AIMS);
+  setPlacements(all: readonly Placement[], terrain: readonly TerrainTile[] = []): void {
+    this.aims = aimsFor(all, terrain).slice(0, MAX_AIMS);
     this.refresh(0);
   }
 
@@ -86,8 +89,36 @@ export class AimView {
         this.mesh.setMatrixAt(n, this.m);
         this.m.makeScale(s * HALO, s * HALO, s * HALO).setPosition(p.x, p.y, p.z);
         this.halo.setMatrixAt(n, this.m);
-        this.mesh.setColorAt(n, AIM_WHITE);
+        this.mesh.setColorAt(n, i >= a.blockedFrom ? RED : AIM_WHITE);
         n++;
+      }
+      if (a.blockedAt) {
+        // Blocked: a red cross (a flat X, a little above the hit point) instead of the landing ring.
+        const b = a.blockedAt;
+        const grow = 1 + 0.08 * Math.sin(time * 6);
+        for (let i = 0; i < RING_DOTS; i++) {
+          if (i >= 13) {
+            // Unused slots of this aim: collapse them away.
+            this.m.makeScale(0, 0, 0);
+            this.mesh.setMatrixAt(n, this.m);
+            this.halo.setMatrixAt(n, this.m);
+            this.mesh.setColorAt(n, RED);
+            n++;
+            continue;
+          }
+          const k = ((i % 6) / 5) * 2 - 1; // -1..1 along a diagonal; slot 12 is the centre
+          const diag = i < 6 ? 1 : -1;
+          const s = 0.095;
+          const ox = i === 12 ? 0 : k * X_SIZE * grow;
+          const oz = i === 12 ? 0 : k * diag * X_SIZE * grow;
+          this.m.makeScale(s, s, s).setPosition(b.x + ox, b.y + 0.12, b.z + oz);
+          this.mesh.setMatrixAt(n, this.m);
+          this.m.makeScale(s * HALO, s * HALO, s * HALO).setPosition(b.x + ox, b.y + 0.12, b.z + oz);
+          this.halo.setMatrixAt(n, this.m);
+          this.mesh.setColorAt(n, RED);
+          n++;
+        }
+        continue;
       }
       // Landing ring: dots around the mouth, slowly turning, green when something catches there.
       const ringColour = a.hit ? GREEN : WHITE;

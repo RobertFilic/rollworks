@@ -45,7 +45,7 @@ import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { type BoardView, NextBoardMesh } from './boardNext';
 import { Island } from './island';
 import { buildScenery } from './scenery';
-import { MOODS, type Mood } from './mood';
+import { MOODS, paletteMood, type WorldMood } from './mood';
 import { PostChain } from './post';
 import { Sky } from './sky';
 import { MarbleView } from './marbleView';
@@ -115,7 +115,7 @@ export class GameScene {
   private scenery: ReturnType<typeof buildScenery> | null = null;
   private sky: Sky | null = null;
   private post: PostChain | null = null;
-  private mood: Mood = 'meadow';
+  private mood: WorldMood = 'meadow';
   private boardRadius: number;
   private terrain: readonly TerrainTile[] = [];
   private readonly pieces = new Group();
@@ -258,8 +258,8 @@ export class GameScene {
     this.applyQuality();
   }
 
-  /** Pick the atmosphere: 'meadow' (world 1, free build) or 'valley' (world 2). Visible in 'next' only. */
-  setMood(m: Mood): void {
+  /** Pick the atmosphere: 'meadow' (world 1, free build), 'valley' (world 2) or 'music' (world 3). Visible in 'next' only. */
+  setMood(m: WorldMood): void {
     if (m === this.mood) return;
     this.mood = m;
     if (this.look === 'next') {
@@ -283,7 +283,7 @@ export class GameScene {
         this.sky = new Sky();
         this.sky.skyMesh.name = 'sky';
         this.sky.clouds.name = 'clouds';
-        this.scene.add(this.sky.skyMesh, this.sky.clouds);
+        this.scene.add(this.sky.skyMesh, this.sky.clouds, this.sky.notes);
       }
       this.sky.skyMesh.visible = true;
       this.sky.clouds.visible = true;
@@ -292,6 +292,7 @@ export class GameScene {
       if (this.sky) {
         this.sky.skyMesh.visible = false;
         this.sky.clouds.visible = false;
+        this.sky.notes.visible = false;
       }
       this.disposeIsland();
       this.scene.fog = null;
@@ -310,7 +311,7 @@ export class GameScene {
     this.rebuildBoard();
     this.invalidateMaterials();
     this.particles.clear();
-    if (next) this.aim.setPlacements(this.lastAll);
+    if (next) this.aim.setPlacements(this.lastAll, this.terrain);
     else this.aim.clear();
   }
 
@@ -355,7 +356,7 @@ export class GameScene {
     this.scenery = buildScenery({
       radius: this.boardRadius,
       terrain: this.terrain,
-      mood: this.mood,
+      mood: paletteMood(this.mood), // the scenery has no music palette; the meadow's fits
       quality: this.quality,
       seed: `${this.boardRadius}|${JSON.stringify(this.terrain)}`,
     });
@@ -452,7 +453,8 @@ export class GameScene {
   private rebuildBoard(): void {
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
-    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
+    // The music dusk's warm light also greys the pale blue tile: it uses the Valley's bluer one.
+    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood === 'music' ? 'valley' : paletteMood(this.mood), this.quality) : new BoardMesh(this.boardRadius, this.terrain);
     this.boardMesh.group.name = 'board';
     this.scene.add(this.boardMesh.group);
     for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
@@ -528,7 +530,7 @@ export class GameScene {
     }
     this.quiet = false;
     this.list = [...this.entries.values()];
-    if (this.next) this.aim.setPlacements(all);
+    if (this.next) this.aim.setPlacements(all, this.terrain);
     // New pieces drop in; their neighbours ripple; reduced motion just puffs.
     for (const f of fresh) {
       if (calm) continue;
@@ -728,7 +730,7 @@ export class GameScene {
   /** The predicted shot of a cannon or trampoline (landing spot, flight time), or null. */
   aimOf(pieceId: string | null): Aim | null {
     const p = this.placementOf(pieceId);
-    return p ? aimFor(p, this.lastAll) : null;
+    return p ? aimFor(p, this.lastAll, 14, this.terrain) : null;
   }
 
   /**
