@@ -16,6 +16,7 @@ export const ICONS = {
   reset: `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 26 A14 14 0 1 0 14 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M8 6 L14 14 L5 18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   home: `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24 L24 7 L42 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 22 V40 H20 V29 H28 V40 H36 V22 L24 11 Z" fill="currentColor" opacity=".35"/><path d="M12 22 V40 H36 V22" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>`,
   hexes: `<svg viewBox="0 0 48 48" aria-hidden="true"><polygon points="16,6 27,12 27,24 16,30 5,24 5,12" fill="currentColor" opacity=".35"/><polygon points="32,18 43,24 43,36 32,42 21,36 21,24" fill="currentColor"/></svg>`,
+  tap: `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="20" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="3" opacity=".5"/><path d="M20 8 V28 M20 28 L14 24 Q10 22 8 26 L20 42 H34 L38 28 Q39 22 33 22 H26 V16 Q26 8 20 8 Z" fill="#fff" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
 } as const;
 
 const STAR_PATH = 'M24 4 L29.8 17.2 L44 18.6 L33.3 28.1 L36.5 42 L24 34.8 L11.5 42 L14.7 28.1 L4 18.6 L18.2 17.2 Z';

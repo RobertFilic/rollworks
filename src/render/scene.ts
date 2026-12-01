@@ -792,6 +792,33 @@ export class GameScene {
     return this.screen;
   }
 
+  /**
+   * Client-pixel centre and half-size of a hex on screen (ground top, raised by `level`),
+   * for overlays that point at a tile. Follows camera turns because it projects
+   * every call. Returns a fresh object.
+   */
+  screenBoxOfHex(q: number, r: number, level = 0): { x: number; y: number; rx: number; ry: number } {
+    const h = { q, r };
+    const y = this.groundY(h) + Math.max(level, 0) * 0.5;
+    const c = hexToWorld(h, 0);
+    const rect = this.canvas.getBoundingClientRect();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < 6; i++) {
+      const k = corner(i);
+      this.projected.set(c.x + k.x, y, c.z + k.z).project(this.iso.camera);
+      const sx = rect.left + ((this.projected.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - this.projected.y) / 2) * rect.height;
+      minX = Math.min(minX, sx);
+      maxX = Math.max(maxX, sx);
+      minY = Math.min(minY, sy);
+      maxY = Math.max(maxY, sy);
+    }
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, rx: (maxX - minX) / 2, ry: (maxY - minY) / 2 };
+  }
+
   /** Client-pixel position of a point above the active piece, or null when none. */
   activeScreenPos(lift = 0.4): { x: number; y: number } | null {
     if (this.activeId === null || !this.activeRing.visible) return null;

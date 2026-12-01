@@ -32,7 +32,9 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 
 | Q23 | 🔴 | **M2 gate: listen!** Play with sound on (iPhone side switch off silent mode). Do kids replay a run just to hear it? Is anything too loud, harsh or annoying? Try World 3 "Music Hills" | You | Home → Music Hills |
-| Q24 | 🟢 | Bells are a bit small and their arms subtle on pale tiles; World 3 reuses the Meadow sky (could get its own "music" mood) | Design | World 3 on a phone |
+
+| Q25 | 🔴 | **M3 gate:** can a child who can't read finish World 1 levels 1–3 alone with the ghost hand? Do kids chase stars for marbles? | You + kids | Fresh device or "?" button |
+| Q26 | 🟢 | Tutorial polish: the hand can cover the goal tile on w1-01; "?" only on w1-01..03 (other levels get 💡 after 2 misses); 2nd top-bar row costs ~50 px of board | UI | After the playtest |
 
 ## Ideas (things you may not have considered)
 
@@ -50,6 +52,7 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-12-01 — M3: six collectible marbles with their own looks and sound sets; bigger bells, World 3 sky, red blocked-shot warning; ghost-hand tutorial, picture hints and a 💡 hint after 2 misses.
 - 2026-11-30 — M2: procedural sound engine (a tune per machine), sound design, mute button; bells and melody goal; World 3 "Music Hills" (5 levels). All 5 played to the goal in the browser with every bell sounding.
 - 2026-11-30 — Gate B passed: the new look is the default for everyone (classic via `#look=classic` or the home toggle). M1 done; M2 "every machine plays a song" started (docs/plans/m2-music.md).
 - 2026-11-30 — Director iPhone feedback: trees no longer float (sway bug), realistic Gerstner water with depth tint and glints, cartoon volumetric smoke, cinematic slow motion with push-in, streak and vignette. Budget unchanged (+1 draw during slow-mo).

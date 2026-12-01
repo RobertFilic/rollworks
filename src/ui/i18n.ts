@@ -51,6 +51,9 @@ const DICT = {
     useIt: 'Use it',
     later: 'Later',
     marbleInUse: 'In use',
+    tutSkip: 'Skip the helper',
+    tutReplay: 'Show me how',
+    tutHint: 'Show a hint',
   },
   sl: {
     title: 'Rollworks',
@@ -101,6 +104,9 @@ const DICT = {
     useIt: 'Uporabi',
     later: 'Kasneje',
     marbleInUse: 'V uporabi',
+    tutSkip: 'Preskoči pomočnika',
+    tutReplay: 'Pokaži mi, kako',
+    tutHint: 'Pokaži namig',
   },
 } as const;
 

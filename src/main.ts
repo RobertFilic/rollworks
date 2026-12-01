@@ -18,6 +18,7 @@ import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
 import { recordStars, totalStars } from './ui/progress';
 import { UnlockCard } from './ui/unlockCard';
+import { TutorialController } from './ui/tutorial';
 import { loadSelected, marbleById, newlyUnlocked, resolveSelected, saveSelected, type MarbleDef, type MarbleId } from './marbles/catalogue';
 import { formatHash, parseHash, parseParams, sameRoute, settingsSuffix, type Route } from './ui/route';
 import {
@@ -48,6 +49,16 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   splash: 'missSplash',
   'hit-wall': 'missWall',
   melody: 'missMelody',
+};
+
+/** A picture next to each miss message, for kids who can't read it. */
+const MISS_ICONS: Partial<Record<MissReason, string>> = {
+  splash: '💧',
+  'hit-wall': '🧱',
+  melody: '🔔',
+  'fell-off': '⬇️',
+  'out-of-bounds': '⬇️',
+  'rolled-back': '↩️',
 };
 
 const TIER_RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
@@ -189,6 +200,14 @@ function boot(): void {
     gs.particles.clear();
   }
   const overlay = new FpsOverlay(root);
+  const tutorial = new TutorialController(root, {
+    ui,
+    gs,
+    state: () => state,
+    level: () => level,
+    phase: () => phase,
+    stopRun: () => stop(),
+  });
 
   // Look and quality: hash > remembered > default (quality: measured when unknown).
 
@@ -271,6 +290,7 @@ function boot(): void {
     ui.setPhase('building');
     gs.setAimVisible(true);
     ui.setLevel(lv ? { order: lv.order, name: lv.name } : null);
+    tutorial.openLevel(lv);
     ui.setTool(state.tool);
     ui.setTray(state);
     ui.setTrayRotation(state.rotation, gs.iso.step);
@@ -287,6 +307,7 @@ function boot(): void {
       resetRun();
       gs.marble.hideMarble();
       ui.hideWin();
+      tutorial.openLevel(null);
       home.show();
       sound.setBed(1);
       return;
@@ -361,6 +382,7 @@ function boot(): void {
     hover = null;
     state.deactivate();
     updateGhost();
+    tutorial.onPlay();
     playback = new Playback(state.toLayout(), state.radius);
     resetRun();
     sound.beginRun(level?.world ?? 1);
@@ -392,6 +414,7 @@ function boot(): void {
       if (look !== 'next') gs.marble.burst(goalPos.x, goalPos.y + 0.3, goalPos.z);
       if (level) {
         const lv = level;
+        tutorial.onWin();
         const stars = starsFor(lv, true, state.placedCount());
         const before = totalStars(levelIds);
         recordStars(lv.id, stars);
@@ -411,7 +434,8 @@ function boot(): void {
       // Let the camera settle back so the whole board and the ghost trail are in view.
       releaseDelay = 700;
       const reason = pb.missReason;
-      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss');
+      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss', reason ? MISS_ICONS[reason] : undefined);
+      if (level) tutorial.onMiss();
     }
   }
 
@@ -475,6 +499,7 @@ function boot(): void {
     // Smoke and machines keep time with the slowed marble (playback rate; 1 outside slow motion).
     gs.update(dtMs, look === 'next' ? slow.rate : 1);
     ui.setFloatingTurn(phase === 'building' && !gs.iso.animating ? gs.activeScreenPos() : null);
+    tutorial.frame();
     if (winDelay >= 0) {
       winDelay -= dtMs;
       if (winDelay < 0 && winInfo) {
@@ -581,6 +606,9 @@ function boot(): void {
       runCam,
       gs,
       ui,
+      tutorial,
+      /** Client-pixel centre of a hex on screen (tests tap real tiles with it). */
+      tileAt: (q: number, r: number, level = 0) => gs.screenBoxOfHex(q, r, level),
       play,
       stop,
       openLevel: (id: string) => go({ kind: 'level', id }),

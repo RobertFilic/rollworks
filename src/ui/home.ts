@@ -52,7 +52,7 @@ export class HomeScreen {
     const inner = document.createElement('div');
     inner.className = 'home-inner';
     this.shelf.className = 'shelf';
-    inner.append(this.title, this.sub, this.shelf, this.worlds, this.lookBtn);
+    inner.append(this.title, this.shelf, this.worlds, this.lookBtn);
     this.root.append(this.langBtn, createSoundButton('home-sound'), inner);
     parent.append(this.root);
     onLangChange(() => this.render());
@@ -85,7 +85,8 @@ export class HomeScreen {
     this.sub.textContent = t('pickLevel');
     const lang = getLang();
     this.renderShelf(lang);
-    const sections: HTMLElement[] = [];
+    // "Pick a level!" sits right above the first world's level cards, below the marble shelf.
+    const sections: HTMLElement[] = [this.sub];
     const byWorld = new Map<number, LevelFile[]>();
     for (const level of this.levels) byWorld.set(level.world, [...(byWorld.get(level.world) ?? []), level]);
     for (const [world, levels] of [...byWorld].sort((a, b) => a[0] - b[0])) {
