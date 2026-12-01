@@ -46,6 +46,11 @@ const DICT = {
     newLook: 'New look',
     soundOn: 'Sound on',
     soundOff: 'Sound off',
+    myMarbles: 'My marbles',
+    marbleNew: 'New marble!',
+    useIt: 'Use it',
+    later: 'Later',
+    marbleInUse: 'In use',
   },
   sl: {
     title: 'Rollworks',
@@ -91,6 +96,11 @@ const DICT = {
     newLook: 'Nov videz',
     soundOn: 'Zvok vklopljen',
     soundOff: 'Zvok izklopljen',
+    myMarbles: 'Moje frnikole',
+    marbleNew: 'Nova frnikola!',
+    useIt: 'Uporabi',
+    later: 'Kasneje',
+    marbleInUse: 'V uporabi',
   },
 } as const;
 

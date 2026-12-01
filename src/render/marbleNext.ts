@@ -18,6 +18,8 @@ import {
 import { MARBLE_RADIUS } from '../core/constants';
 import type { Quality } from './settings';
 
+export type Bands = ReadonlyArray<readonly [number, number, number]>;
+
 const BANDS: ReadonlyArray<readonly [number, number, number]> = [
   [226, 8, 40], // vivid red
   [255, 255, 255], // white swirl
@@ -26,7 +28,7 @@ const BANDS: ReadonlyArray<readonly [number, number, number]> = [
 ];
 
 /** Equirectangular swirl: three twisted ribbons that wrap seamlessly. null without a DOM. */
-export function swirlTexture(): CanvasTexture | null {
+export function swirlTexture(bands: Bands = BANDS): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const W = 256;
   const H = 128;
@@ -46,9 +48,9 @@ export function swirlTexture(): CanvasTexture | null {
       // Mostly red (vivid to cherry) with one thin white ribbon.
       const w = Math.max(0, 1 - Math.abs(t - 0.5) / 0.09);
       const shade = 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
-      const r0 = BANDS[0]!;
-      const r1 = BANDS[3]!;
-      const wh = BANDS[1]!;
+      const r0 = bands[0]!;
+      const r1 = bands[3]!;
+      const wh = bands[1]!;
       const m = w * w * (3 - 2 * w);
       const i = (y * W + x) * 4;
       for (let ch = 0; ch < 3; ch++) {
@@ -77,7 +79,7 @@ export interface NextMarble {
 }
 
 /** Add a soft fresnel rim to a standard material (cheap: one pow in the fragment shader). */
-function addRim(m: MeshStandardMaterial, power = 2.6, strength = 0.55): void {
+export function addRim(m: MeshStandardMaterial, power = 2.6, strength = 0.55): void {
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -87,6 +89,19 @@ function addRim(m: MeshStandardMaterial, power = 2.6, strength = 0.55): void {
     );
   };
   m.customProgramCacheKey = () => `marble-rim-${power}-${strength}`;
+}
+
+/** Dark back-face hull around the marble (shared by every skin). */
+export function buildOutline(): { outline: Mesh; dispose(): void } {
+  const geo = new SphereGeometry(MARBLE_RADIUS * 1.16, 16, 12);
+  const mat = new MeshBasicMaterial({ color: 0x0b1840, side: BackSide, transparent: true, opacity: 0.8, depthWrite: false });
+  return {
+    outline: new Mesh(geo, mat),
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
 }
 
 export function buildNextMarble(quality: Quality, env: Texture | null): NextMarble {

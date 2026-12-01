@@ -40,3 +40,11 @@ export function recordStars(id: string, stars: number): number {
   }
   return best;
 }
+
+/** Sum of the best stars over the given levels (the number that unlocks marbles). */
+export function totalStars(ids: readonly string[]): number {
+  load();
+  let sum = 0;
+  for (const id of ids) sum += memory.get(id) ?? 0;
+  return sum;
+}

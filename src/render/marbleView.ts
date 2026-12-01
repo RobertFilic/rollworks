@@ -21,23 +21,28 @@ import {
 } from 'three';
 import { MARBLE_RADIUS, SIM_MAX_TICKS } from '../core/constants';
 import { COLORS } from './palette';
-import { buildNextMarble, type NextMarble } from './marbleNext';
+import { buildSkin } from './marbleSkins';
+import type { NextMarble } from './marbleNext';
+import { DEFAULT_WOBBLE, marbleById, type MarbleDef, type MarbleId } from '../marbles/catalogue';
 import { MarbleEyes, type Expression } from './marbleEyes';
 import type { Particles } from './particles';
 import type { Look, Quality } from './settings';
 
-function stripedTexture(): CanvasTexture | null {
+const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
+
+/** Classic look: stripes and a dot in the marble's colours (the cherry's are the original ones). */
+function stripedTexture(base: number, stripe: number, dot: number): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 64;
   const g = c.getContext('2d');
   if (!g) return null;
-  g.fillStyle = '#ff4d4d';
+  g.fillStyle = css(base);
   g.fillRect(0, 0, 128, 64);
-  g.fillStyle = '#ffffff';
+  g.fillStyle = css(stripe);
   for (let i = 0; i < 4; i++) g.fillRect(i * 32 + 4, 0, 10, 64);
-  g.fillStyle = '#ffd23f';
+  g.fillStyle = css(dot);
   g.beginPath();
   g.arc(64, 32, 9, 0, Math.PI * 2);
   g.fill();
@@ -103,13 +108,16 @@ export class MarbleView {
   private posX = 0;
   private posZ = 0;
   private readonly marbleMat: MeshStandardMaterial;
+  private skin: MarbleDef = marbleById('cherry');
+  private env: Texture | null = null;
+  private wobble = DEFAULT_WOBBLE;
   private readonly classicGeo: SphereGeometry;
   private nextMarble: NextMarble | null = null;
   private nextQuality: Quality | null = null;
   private readonly blob: Mesh;
   private readonly blobMat: MeshBasicMaterial;
   private readonly blobTex: CanvasTexture | null;
-  private readonly tex: Texture | null;
+  private tex: Texture | null;
   private readonly dot: Texture | null;
 
   private readonly trailGeo = new BufferGeometry();
@@ -132,7 +140,8 @@ export class MarbleView {
   private readonly dq = new Quaternion();
 
   constructor(envMap: Texture | null) {
-    this.tex = stripedTexture();
+    this.env = envMap;
+    this.tex = stripedTexture(this.skin.classic.base, this.skin.classic.accent, this.skin.classic.extra);
     this.dot = dotTexture();
     this.marbleMat = new MeshStandardMaterial({
       color: this.tex ? 0xffffff : COLORS.marble,
@@ -187,10 +196,25 @@ export class MarbleView {
     this.group.add(this.rig, this.blob, this.trail, this.confetti);
   }
 
-  /** Classic keeps the original striped marble; 'next' swaps in the glass one (per tier). */
+  /** Classic keeps the striped marble in the chosen colours; 'next' swaps in the skin's marble (per tier). */
   setStyle(look: Look, quality: Quality, env: Texture | null): void {
+    this.env = env;
     const want = look === 'next' ? quality : null;
     if (want === this.nextQuality) return;
+    this.nextQuality = want;
+    this.restyle();
+  }
+
+  /** Choose which marble of the collection is drawn (both looks). */
+  setSkin(id: MarbleId): void {
+    if (id === this.skin.id) return;
+    this.skin = marbleById(id);
+    this.restyle();
+  }
+
+  private restyle(): void {
+    const want = this.nextQuality;
+    const skin = this.skin;
     this.blob.visible = false;
     this.marble.scale.setScalar(1);
     if (this.nextMarble) {
@@ -199,7 +223,7 @@ export class MarbleView {
       this.nextMarble.dispose();
       this.nextMarble = null;
     }
-    this.nextQuality = want;
+    this.wobble = skin.wobble ?? DEFAULT_WOBBLE;
     // 'next': the soft blob under the marble is its shadow (one draw less in the shadow pass).
     this.marble.castShadow = !want;
     if (want && !this.eyes) {
@@ -210,13 +234,22 @@ export class MarbleView {
       this.eyes.dispose();
       this.eyes = null;
     }
-    this.sparkleEvery = want === 'low' ? 0.5 : 0.28;
+    this.sparkleEvery = want === 'low' ? 0.5 : (skin.sparkleEvery ?? 0.28);
     if (!want) {
+      const c = skin.classic;
+      this.tex?.dispose();
+      this.tex = stripedTexture(c.base, c.accent, c.extra);
+      this.marbleMat.map = this.tex;
+      this.marbleMat.color.setHex(this.tex ? 0xffffff : c.base);
+      this.marbleMat.metalness = c.metalness;
+      this.marbleMat.roughness = c.roughness;
+      this.marbleMat.envMapIntensity = c.envIntensity;
+      this.marbleMat.needsUpdate = true;
       this.marble.geometry = this.classicGeo;
       this.marble.material = this.marbleMat;
       return;
     }
-    this.nextMarble = buildNextMarble(want, env);
+    this.nextMarble = buildSkin(skin.id, want, this.env);
     this.marble.geometry = this.nextMarble.geometry;
     this.marble.material = this.nextMarble.material;
     if (this.nextMarble.core) this.marble.add(this.nextMarble.core);
@@ -249,7 +282,7 @@ export class MarbleView {
   /** Landing squash: strength 0..1 (squashes the sphere flat, then it wobbles back). */
   squash(strength: number): void {
     if (!this.nextQuality) return;
-    this.squashAmp = 0.26 * strength;
+    this.squashAmp = Math.min(0.5, 0.26 * strength * this.wobble.gain);
     this.squashT = 0;
   }
 
@@ -382,8 +415,8 @@ export class MarbleView {
     if (this.squashT < 1) {
       this.squashT += dt;
       const t = this.squashT;
-      const s = this.squashAmp * Math.exp(-t * 11) * Math.cos(t * 26);
-      if (t > 0.5) this.squashT = 99;
+      const s = this.squashAmp * Math.exp(-t * this.wobble.decay) * Math.cos(t * this.wobble.freq);
+      if (t > 5.2 / this.wobble.decay) this.squashT = 99;
       const sy = 1 - s;
       const sxz = 1 + s * 0.55;
       this.rig.scale.set(sxz, sy, sxz);

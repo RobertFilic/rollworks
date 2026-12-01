@@ -9,6 +9,7 @@ import * as I from './instruments';
 import { AudioEngine } from './engine';
 import { MusicBed, Rolling } from './ambience';
 import { degreeToMidi, MelodyBuilder, scaleFor, type Note } from './music';
+import { JINGLE_MIDI, PREVIEW_MIDI, voiceFor, type SoundSetId, type TimbreId } from './soundSets';
 
 export interface LogEntry {
   /** Playback clock, seconds of simulation time. */
@@ -18,6 +19,8 @@ export interface LogEntry {
   what: string;
   midi?: (number | null)[];
   src?: string;
+  /** Instrument id that actually voiced the note (differs per marble sound set). */
+  voice?: string;
 }
 
 interface SlowCue {
@@ -37,6 +40,7 @@ export class Sound {
   private clock = 0;
   private running = false;
   private onTrack = false;
+  private set: SoundSetId = 'marimba';
 
   constructor(engine = new AudioEngine()) {
     this.engine = engine;
@@ -53,12 +57,20 @@ export class Sound {
     this.engine.bindGestures(target);
   }
 
+  /** Which marble's instrument family plays the tune. */
+  get soundSet(): SoundSetId {
+    return this.set;
+  }
+  setSoundSet(id: SoundSetId): void {
+    this.set = id;
+  }
+
   get muted(): boolean {
     return this.engine.muted;
   }
 
-  private note(what: string, midi?: (number | null)[], src?: string): void {
-    if (this.log) this.log.push({ sim: Math.round(this.clock * 1000) / 1000, real: Math.round(performance.now()), what, midi, src });
+  private note(what: string, midi?: (number | null)[], src?: string, voice?: string): void {
+    if (this.log) this.log.push({ sim: Math.round(this.clock * 1000) / 1000, real: Math.round(performance.now()), what, midi, src, voice });
   }
 
   // ---- run playback -------------------------------------------------------------------
@@ -130,11 +142,19 @@ export class Sound {
   }
 
   private fire(n: Note): void {
-    this.note(n.inst, n.midis ?? [n.midi, ...(n.midi2 !== undefined ? [n.midi2] : [])], n.src);
+    const voice = voiceFor(this.set, n.inst);
+    this.note(n.inst, n.midis ?? [n.midi, ...(n.midi2 !== undefined ? [n.midi2] : [])], n.src, voice);
     const e = this.engine;
     if (!e.live) return;
     const t = e.now + 0.005;
     const m = n.midi ?? 60;
+    if (voice !== n.inst) {
+      // Same note, another instrument family.
+      const play = I.TIMBRES[voice as TimbreId];
+      play(e, t, m, n.vel);
+      if (n.inst === 'fall2') play(e, t + 0.13, n.midi2 ?? m - 4, n.vel);
+      return;
+    }
     switch (n.inst) {
       case 'start': I.startNote(e, t, m, n.vel); break;
       case 'marimba': I.marimba(e, t, m, n.vel); break;
@@ -171,6 +191,29 @@ export class Sound {
       this.note('star-ping', [m]);
       if (this.engine.live) I.starPing(this.engine, this.engine.now + 0.02 + i * 0.28, m, 0.8);
     }
+  }
+
+  /** Three notes on a marble's instrument (the shelf, when a marble is tapped). */
+  previewMarble(set: SoundSetId): void {
+    this.playTimbres(set, PREVIEW_MIDI, 0.13, 'marble-preview');
+  }
+
+  /** The unlock card's little jingle on the new marble's instrument. */
+  jingle(set: SoundSetId): void {
+    this.playTimbres(set, JINGLE_MIDI, 0.14, 'marble-jingle');
+  }
+
+  private playTimbres(set: SoundSetId, midis: readonly number[], gap: number, what: string): void {
+    this.note(what, [...midis], undefined, voiceFor(set, 'marimba'));
+    const e = this.engine;
+    if (!e.live) return;
+    const t0 = e.now + 0.02;
+    midis.forEach((m, i) => {
+      const t = t0 + i * gap;
+      const voice = voiceFor(set, 'marimba');
+      if (voice === 'marimba') I.marimba(e, t, m, 0.8);
+      else I.TIMBRES[voice as TimbreId](e, t, m, 0.8);
+    });
   }
 
   // ---- background and UI ---------------------------------------------------------------

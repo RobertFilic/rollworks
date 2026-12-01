@@ -338,3 +338,92 @@ export const uiClick: Fn = (e, t) => {
     hp.connect(env(ctx, v, t, 0.08, 0.001, 0.02));
   }
 };
+
+// ---- marble sound sets: the same tune in another timbre --------------------------------------
+
+/** Glass chime: a pure ring with inharmonic shimmer and a slow beat from a detuned twin. */
+export const glassChime: Fn<[number, number]> = (e, t, midi, vel) => {
+  const v = e.voice(t, 1.3);
+  if (!v) return;
+  const ctx = e.ctx!;
+  const f = midiToFreq(midi);
+  osc(ctx, v, 'sine', f, t, 1.2, env(ctx, v, t, 0.34 * vel, 0.002, 1.1));
+  osc(ctx, v, 'sine', f * 1.006, t, 1.0, env(ctx, v, t, 0.16 * vel, 0.002, 0.9));
+  osc(ctx, v, 'sine', f * 2.76, t, 0.6, env(ctx, v, t, 0.16 * vel, 0.001, 0.5));
+  osc(ctx, v, 'sine', f * 5.4, t, 0.25, env(ctx, v, t, 0.07 * vel, 0.001, 0.2));
+};
+
+/** Woodblock: a short hollow knock, pitched, with a tiny click. */
+export const woodBlock: Fn<[number, number]> = (e, t, midi, vel) => {
+  const v = e.voice(t, 0.25);
+  if (!v) return;
+  const ctx = e.ctx!;
+  const f = midiToFreq(midi);
+  const o = osc(ctx, v, 'triangle', f * 1.6, t, 0.18, env(ctx, v, t, 0.6 * vel, 0.001, 0.09));
+  o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
+  osc(ctx, v, 'sine', f * 2.4, t, 0.1, env(ctx, v, t, 0.2 * vel, 0.001, 0.05));
+  const n = noiseSrc(e, v, t, 0.03);
+  if (n) {
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = f * 3;
+    bp.Q.value = 2;
+    n.connect(bp);
+    bp.connect(env(ctx, v, t, 0.18 * vel, 0.001, 0.02));
+  }
+};
+
+/** Soft synth pad pluck: two detuned saws through a closing low-pass, an octave-down sine under. */
+export const padPluck: Fn<[number, number]> = (e, t, midi, vel) => {
+  const v = e.voice(t, 0.9);
+  if (!v) return;
+  const ctx = e.ctx!;
+  const f = midiToFreq(midi);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.Q.value = 2;
+  lp.frequency.setValueAtTime(2400, t);
+  lp.frequency.exponentialRampToValueAtTime(500, t + 0.5);
+  lp.connect(env(ctx, v, t, 0.3 * vel, 0.02, 0.7));
+  osc(ctx, v, 'sawtooth', f * 0.997, t, 0.8, lp);
+  osc(ctx, v, 'sawtooth', f * 1.004, t, 0.8, lp);
+  osc(ctx, v, 'sine', f / 2, t, 0.8, env(ctx, v, t, 0.2 * vel, 0.02, 0.6));
+};
+
+/** Jelly pluck: a bouncy note that starts flat, springs up and wobbles with a little vibrato. */
+export const jellyPluck: Fn<[number, number]> = (e, t, midi, vel) => {
+  const v = e.voice(t, 0.5);
+  if (!v) return;
+  const ctx = e.ctx!;
+  const f = midiToFreq(midi);
+  const o = osc(ctx, v, 'triangle', f * 0.88, t, 0.45, env(ctx, v, t, 0.5 * vel, 0.004, 0.36));
+  o.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.05);
+  o.frequency.exponentialRampToValueAtTime(f, t + 0.14);
+  const depth = ctx.createGain();
+  depth.gain.setValueAtTime(f * 0.025, t);
+  depth.gain.exponentialRampToValueAtTime(f * 0.002, t + 0.45);
+  osc(ctx, v, 'sine', 11, t, 0.45, depth);
+  depth.connect(o.frequency);
+  osc(ctx, v, 'sine', f * 2, t, 0.2, env(ctx, v, t, 0.12 * vel, 0.003, 0.12));
+};
+
+/** Gold bell: a warm struck bell, longer and fuller than the level bells. */
+export const goldBell: Fn<[number, number]> = (e, t, midi, vel) => {
+  const v = e.voice(t, 1.7);
+  if (!v) return;
+  const ctx = e.ctx!;
+  const f = midiToFreq(midi);
+  osc(ctx, v, 'sine', f, t, 1.6, env(ctx, v, t, 0.36 * vel, 0.002, 1.5));
+  osc(ctx, v, 'sine', f * 2.01, t, 1.2, env(ctx, v, t, 0.2 * vel, 0.002, 1.1));
+  osc(ctx, v, 'sine', f * 2.76, t, 0.7, env(ctx, v, t, 0.14 * vel, 0.001, 0.6));
+  osc(ctx, v, 'sine', f * 4.07, t, 0.35, env(ctx, v, t, 0.08 * vel, 0.001, 0.3));
+  osc(ctx, v, 'sine', f / 2, t, 1.0, env(ctx, v, t, 0.1 * vel, 0.004, 0.9));
+};
+
+export const TIMBRES: Record<'glassChime' | 'woodBlock' | 'padPluck' | 'jellyPluck' | 'goldBell', Fn<[number, number]>> = {
+  glassChime,
+  woodBlock,
+  padPluck,
+  jellyPluck,
+  goldBell,
+};

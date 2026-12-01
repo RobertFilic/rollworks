@@ -16,7 +16,9 @@ import { moodForWorld } from './render/mood';
 import { GameUI, type UiPhase } from './ui/ui';
 import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
-import { recordStars } from './ui/progress';
+import { recordStars, totalStars } from './ui/progress';
+import { UnlockCard } from './ui/unlockCard';
+import { loadSelected, marbleById, newlyUnlocked, resolveSelected, saveSelected, type MarbleDef, type MarbleId } from './marbles/catalogue';
 import { formatHash, parseHash, parseParams, sameRoute, settingsSuffix, type Route } from './ui/route';
 import {
   loadLook,
@@ -70,6 +72,9 @@ function boot(): void {
   /** Frame-time countdowns (ms) so they follow the animation, not the wall clock. */
   let winDelay = -1;
   let winInfo: { stars: number; hasNext: boolean } | null = null;
+  /** A marble earned by this win: its card shows a moment after the win card. */
+  let pendingUnlock: MarbleDef | null = null;
+  let unlockDelay = -1;
   let releaseDelay = -1;
   let phase: UiPhase = 'building';
   let playback: Playback | null = null;
@@ -112,7 +117,22 @@ function boot(): void {
     onRetry: () => stop(),
   });
 
+  const levelIds = LEVELS.map((l) => l.id);
+  let marbleId: MarbleId = resolveSelected(loadSelected(), totalStars(levelIds));
+  /** Wear a marble: its look on the board and its instrument for the tune. */
+  function useMarble(id: MarbleId): void {
+    marbleId = id;
+    saveSelected(id);
+    gs.marble.setSkin(id);
+    sound.setSoundSet(marbleById(id).sound);
+  }
+
   const home = new HomeScreen(root, {
+    selectedMarble: () => marbleId,
+    onMarble: (id) => {
+      useMarble(id);
+      sound.previewMarble(marbleById(id).sound);
+    },
     onLevel: (id) => go({ kind: 'level', id }),
     onFree: () => go({ kind: 'free' }),
     isNewLook: () => look === 'next',
@@ -132,6 +152,11 @@ function boot(): void {
   });
 
   const gs = new GameScene(canvas, state.radius, () => ui.insets());
+  useMarble(marbleId);
+  const unlockCard = new UnlockCard(root, {
+    onUse: (def) => useMarble(def.id),
+    onShow: (def) => sound.jingle(def.sound),
+  });
   // Run camera, slow motion and event effects ('next' look only; classic never touches them).
   const runCam = new RunCamera();
   const shake = new Shake();
@@ -146,6 +171,9 @@ function boot(): void {
     winDelay = -1;
     winInfo = null;
     releaseDelay = -1;
+    pendingUnlock = null;
+    unlockDelay = -1;
+    unlockCard.hide();
   }
 
   /** Drop every run effect and ease the camera back to the build view. */
@@ -365,7 +393,11 @@ function boot(): void {
       if (level) {
         const lv = level;
         const stars = starsFor(lv, true, state.placedCount());
+        const before = totalStars(levelIds);
         recordStars(lv.id, stars);
+        // Crossing a threshold unlocks a marble (the best one if several at once).
+        const won = newlyUnlocked(before, totalStars(levelIds));
+        pendingUnlock = won.length > 0 ? won[won.length - 1]! : null;
         const hasNext = LEVELS.findIndex((l) => l.id === lv.id) < LEVELS.length - 1;
         // Let the confetti (and the camera orbit) be seen before the card covers the board.
         const orbiting = look === 'next' && runCam.mode === 'orbit';
@@ -451,6 +483,15 @@ function boot(): void {
         const flyFrom = look === 'next' && !reducedMotion() ? { ...gs.worldToScreen(goalPos.x, goalPos.y + 0.3, goalPos.z) } : undefined;
         ui.showWin({ ...info, flyFrom });
         sound.win(info.stars);
+        if (pendingUnlock) unlockDelay = 1500 + info.stars * 280;
+      }
+    }
+    if (unlockDelay >= 0) {
+      unlockDelay -= dtMs;
+      if (unlockDelay < 0 && pendingUnlock) {
+        const def = pendingUnlock;
+        pendingUnlock = null;
+        unlockCard.show(def);
       }
     }
     if (releaseDelay >= 0) {

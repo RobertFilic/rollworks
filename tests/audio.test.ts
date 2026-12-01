@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { AudioEngine, loadMuted, saveMuted, loadVolume, saveVolume, MAX_VOICES, type StorageLike } from '../src/audio/engine';
 import { MelodyBuilder, SCALES, degreeToMidi, inScale, notesFor, pitchDegree, scaleFor, type Inst } from '../src/audio/music';
 import { Sound } from '../src/audio/sound';
+import { SOUND_SET_IDS, TUNE_INSTS, voiceFor, type SoundSetId } from '../src/audio/soundSets';
+import { TIMBRES } from '../src/audio/instruments';
+import { MARBLES } from '../src/marbles/catalogue';
 import type { SimEvent, SimEventKind } from '../src/core/types';
 import { LEVELS, levelLayout } from '../src/levels';
 import { simulate } from '../src/track/sim';
@@ -194,5 +197,53 @@ describe('audio engine', () => {
     expect(first).toBeDefined();
     e.setMuted(true);
     expect(e.voice(1, 1)).toBeNull();
+  });
+});
+
+describe('marble sound sets', () => {
+  const sets = SOUND_SET_IDS;
+
+  it('plays the same notes in every set, only the instrument ids change', () => {
+    const events = run('w2-02').events;
+    const runSet = (set: SoundSetId) => {
+      const s = new Sound(new AudioEngine(memStore(), null));
+      s.log = [];
+      s.setSoundSet(set);
+      s.beginRun(2);
+      for (const e of events) s.event(e);
+      s.update(60, 1);
+      return s.log!.filter((l) => l.voice !== undefined);
+    };
+    const base = runSet('marimba');
+    expect(base.length).toBeGreaterThan(5);
+    for (const set of sets) {
+      const got = runSet(set);
+      expect(got.map((l) => [l.what, l.midi, l.src])).toEqual(base.map((l) => [l.what, l.midi, l.src]));
+    }
+  });
+
+  it('gives each set its own instrument for the tune and shares the effects', () => {
+    const tune = new Set(sets.map((s) => voiceFor(s, 'marimba')));
+    expect(tune.size).toBe(sets.length);
+    expect(voiceFor('marimba', 'marimba')).toBe('marimba');
+    for (const set of sets) {
+      for (const inst of ['boom', 'splash', 'bonk', 'aww', 'fanfare', 'chord', 'bell'] as Inst[]) expect(voiceFor(set, inst)).toBe(inst);
+      for (const inst of TUNE_INSTS) {
+        const id = voiceFor(set, inst);
+        if (set !== 'marimba') expect(Object.keys(TIMBRES), `${set} ${inst}`).toContain(id);
+      }
+    }
+  });
+
+  it('every marble sound set has an instrument function and previews play 3 notes', () => {
+    for (const m of MARBLES) {
+      const id = voiceFor(m.sound, 'marimba');
+      if (m.sound !== 'marimba') expect(typeof (TIMBRES as Record<string, unknown>)[id]).toBe('function');
+      const s = new Sound(new AudioEngine(memStore(), null));
+      s.log = [];
+      s.previewMarble(m.sound);
+      expect(s.log[0]!.midi).toHaveLength(3);
+      expect(s.log[0]!.voice).toBe(id);
+    }
   });
 });
