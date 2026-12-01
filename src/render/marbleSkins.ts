@@ -134,7 +134,7 @@ export function planetTexture(ocean: number, land: number): CanvasTexture | null
 export function goldTexture(base: number, hi: number): CanvasTexture | null {
   const a = rgb(base);
   const b = rgb(hi);
-  const dark = mix(a, [150, 80, 0], 0.4);
+  const dark = mix(a, [200, 140, 0], 0.45);
   return paint((_u, _v, x, y, z) => {
     const n = fbm(x * 3, y * 3, z * 3, 61);
     let col = mix(dark, a, Math.min(1, n * 1.5));
@@ -146,10 +146,10 @@ export function goldTexture(base: number, hi: number): CanvasTexture | null {
 }
 
 const GLASS_BANDS: ReadonlyArray<RGB> = [
-  [70, 140, 255], // blue
+  [30, 150, 255], // blue
   [255, 255, 255], // white swirl
-  [150, 200, 255], // sky
-  [30, 90, 225], // deep blue
+  [110, 220, 255], // aqua
+  [10, 90, 225], // deep blue
 ];
 
 /** The cherry marble keeps its dedicated builder; every other skin is built here. */
@@ -202,7 +202,7 @@ function buildGlass(def: MarbleDef, quality: Quality, env: Texture | null): Next
       map: swirl,
       emissive: 0xffffff,
       emissiveMap: swirl,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.2,
       roughness: 0.04,
       metalness: 0.1,
       envMap: env,
@@ -215,7 +215,7 @@ function buildGlass(def: MarbleDef, quality: Quality, env: Texture | null): Next
   const material = new MeshStandardMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.16,
     roughness: 0.02,
     metalness: 0,
     envMap: env,
@@ -229,7 +229,7 @@ function buildGlass(def: MarbleDef, quality: Quality, env: Texture | null): Next
     map: swirl,
     emissive: 0xffffff,
     emissiveMap: swirl,
-    emissiveIntensity: 0.8,
+    emissiveIntensity: 0.4,
     roughness: 0.3,
     metalness: 0,
   });
@@ -244,7 +244,7 @@ function buildWood(def: MarbleDef, quality: Quality, env: Texture | null): NextM
     map,
     emissive: 0xffffff,
     emissiveMap: map,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.1,
     roughness: def.next.roughness,
     metalness: 0,
     envMap: env,
@@ -310,9 +310,9 @@ function buildGold(def: MarbleDef, quality: Quality, env: Texture | null): NextM
   const material = new MeshStandardMaterial({
     color: map ? 0xffffff : def.next.base,
     map,
-    emissive: 0xffa800,
+    emissive: 0xffc400,
     emissiveMap: map,
-    emissiveIntensity: 0.3,
+    emissiveIntensity: 0.35,
     roughness: def.next.roughness,
     metalness: def.next.metalness,
     envMap: env,
