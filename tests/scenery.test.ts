@@ -144,3 +144,20 @@ describe('scenery', () => {
     expect(s.group.parent).toBeNull();
   });
 });
+
+describe('scenery sway contract', () => {
+  it('flags sway as a boolean (bent in the shader), never a number the scene would rotate', () => {
+    // The scene rotates objects whose userData.sway is a number. Instanced scenery sits at the
+    // board origin, so rotating it made whole trees bob up and down; it must stay boolean.
+    const s = buildScenery({ radius: 3, terrain: [], mood: 'meadow', quality: 'high', seed: 'sway' });
+    let flagged = 0;
+    s.group.traverse((o: Object3D) => {
+      if (o.userData.sway !== undefined) {
+        expect(typeof o.userData.sway).toBe('boolean');
+        if (o.userData.sway) flagged++;
+      }
+    });
+    expect(flagged).toBeGreaterThan(0);
+    s.dispose();
+  });
+});

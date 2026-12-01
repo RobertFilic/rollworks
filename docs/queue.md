@@ -27,8 +27,14 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 
 
-| Q17 | 🔴 | **Scope 5 re-check on your iPhone** after merging the tuning PR: fps on w2-02 (target steady 60, ~55 calls), cannon flash/smoke (too big?), water waves, marble colour and eyes, camera shake strength | You | `…/rollworks/#level=w2-02&look=next&fps` |
 | Q18 | 🟢 | Ideas from scope 3: aim preview for the ghost before placing; red arc when a wall blocks the shot; bigger marble eyes | Design | After device check |
+
+
+
+| Q23 | 🔴 | **M2 gate: listen!** Play with sound on (iPhone side switch off silent mode). Do kids replay a run just to hear it? Is anything too loud, harsh or annoying? Try World 3 "Music Hills" | You | Home → Music Hills |
+
+| Q25 | 🔴 | **M3 gate:** can a child who can't read finish World 1 levels 1–3 alone with the ghost hand? Do kids chase stars for marbles? | You + kids | Fresh device or "?" button |
+| Q26 | 🟢 | Tutorial polish: the hand can cover the goal tile on w1-01; "?" only on w1-01..03 (other levels get 💡 after 2 misses); 2nd top-bar row costs ~50 px of board | UI | After the playtest |
 
 ## Ideas (things you may not have considered)
 
@@ -46,6 +52,11 @@ Priority: 🔴 blocks the next step · 🟡 needed this phase · 🟢 nice to ha
 
 ## Done
 
+- 2026-12-01 — M3: six collectible marbles with their own looks and sound sets; bigger bells, World 3 sky, red blocked-shot warning; ghost-hand tutorial, picture hints and a 💡 hint after 2 misses.
+- 2026-11-30 — M2: procedural sound engine (a tune per machine), sound design, mute button; bells and melody goal; World 3 "Music Hills" (5 levels). All 5 played to the goal in the browser with every bell sounding.
+- 2026-11-30 — Gate B passed: the new look is the default for everyone (classic via `#look=classic` or the home toggle). M1 done; M2 "every machine plays a song" started (docs/plans/m2-music.md).
+- 2026-11-30 — Director iPhone feedback: trees no longer float (sway bug), realistic Gerstner water with depth tint and glints, cartoon volumetric smoke, cinematic slow motion with push-in, streak and vignette. Budget unchanged (+1 draw during slow-mo).
+- 2026-11-30 — Scope 5 device check: director's iPhone holds a constant ~69 fps on the new look after tuning.
 - 2026-11-30 — New look scopes 3 and 4: building animations, aim preview, marble eyes and expressions, machine reactions, follow-cam with slow-mo, win orbit, scenery on the island rim.
 - 2026-11-30 — Gate A passed: director approved the new look (scopes 0–2) and started scopes 3 and 4.
 - 2026-11-30 — Director approved the roadmap (M1–M7) and the New Look plan. M1 scope 0 started.

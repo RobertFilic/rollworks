@@ -10,13 +10,16 @@ import { bindPointer } from './build/pointerInput';
 import { levelSetup, SANDBOX } from './build/sandbox';
 import { hexToWorld } from './core/hex';
 import type { Hex, LevelFile, MissReason } from './core/types';
-import { LEVELS, starsFor } from './levels';
+import { bellRimHeights, LEVELS, starsFor } from './levels';
 import { GameScene } from './render/scene';
 import { moodForWorld } from './render/mood';
 import { GameUI, type UiPhase } from './ui/ui';
 import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
-import { recordStars } from './ui/progress';
+import { recordStars, totalStars } from './ui/progress';
+import { UnlockCard } from './ui/unlockCard';
+import { TutorialController } from './ui/tutorial';
+import { loadSelected, marbleById, newlyUnlocked, resolveSelected, saveSelected, type MarbleDef, type MarbleId } from './marbles/catalogue';
 import { formatHash, parseHash, parseParams, sameRoute, settingsSuffix, type Route } from './ui/route';
 import {
   loadLook,
@@ -33,7 +36,9 @@ import {
   type Look,
   type Quality,
 } from './render/settings';
-import { FpsOverlay, PreviewBadge } from './ui/devOverlay';
+import { FpsOverlay } from './ui/devOverlay';
+import { sound } from './audio/sound';
+import { SIM_DT } from './core/constants';
 
 
 const MISS_KEYS: Record<MissReason, StringKey> = {
@@ -43,12 +48,30 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   'no-start': 'missStart',
   splash: 'missSplash',
   'hit-wall': 'missWall',
+  melody: 'missMelody',
+};
+
+/** A picture next to each miss message, for kids who can't read it. */
+const MISS_ICONS: Partial<Record<MissReason, string>> = {
+  splash: '💧',
+  'hit-wall': '🧱',
+  melody: '🔔',
+  'fell-off': '⬇️',
+  'out-of-bounds': '⬇️',
+  'rolled-back': '↩️',
 };
 
 const TIER_RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
 
 function boot(): void {
   initLang();
+  sound.init(window);
+  if (import.meta.env.DEV) sound.log = [];
+  // Every button makes a soft sound (data-sfx on a button picks 'click' or 'none').
+  document.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement | null)?.closest?.('button');
+    if (b && !b.disabled) sound.sfx(b.dataset.sfx);
+  });
   const root = document.getElementById('app')!;
   const canvas = document.createElement('canvas');
   canvas.id = 'game';
@@ -60,6 +83,9 @@ function boot(): void {
   /** Frame-time countdowns (ms) so they follow the animation, not the wall clock. */
   let winDelay = -1;
   let winInfo: { stars: number; hasNext: boolean } | null = null;
+  /** A marble earned by this win: its card shows a moment after the win card. */
+  let pendingUnlock: MarbleDef | null = null;
+  let unlockDelay = -1;
   let releaseDelay = -1;
   let phase: UiPhase = 'building';
   let playback: Playback | null = null;
@@ -102,7 +128,22 @@ function boot(): void {
     onRetry: () => stop(),
   });
 
+  const levelIds = LEVELS.map((l) => l.id);
+  let marbleId: MarbleId = resolveSelected(loadSelected(), totalStars(levelIds));
+  /** Wear a marble: its look on the board and its instrument for the tune. */
+  function useMarble(id: MarbleId): void {
+    marbleId = id;
+    saveSelected(id);
+    gs.marble.setSkin(id);
+    sound.setSoundSet(marbleById(id).sound);
+  }
+
   const home = new HomeScreen(root, {
+    selectedMarble: () => marbleId,
+    onMarble: (id) => {
+      useMarble(id);
+      sound.previewMarble(marbleById(id).sound);
+    },
     onLevel: (id) => go({ kind: 'level', id }),
     onFree: () => go({ kind: 'free' }),
     isNewLook: () => look === 'next',
@@ -122,12 +163,18 @@ function boot(): void {
   });
 
   const gs = new GameScene(canvas, state.radius, () => ui.insets());
+  useMarble(marbleId);
+  const unlockCard = new UnlockCard(root, {
+    onUse: (def) => useMarble(def.id),
+    onShow: (def) => sound.jingle(def.sound),
+  });
   // Run camera, slow motion and event effects ('next' look only; classic never touches them).
   const runCam = new RunCamera();
   const shake = new Shake();
   const slow = new SlowMo();
   const runFx = new RunFx(gs, runCam, shake, slow, () => quality === 'low');
   const eventFx = new EventFx(runFx.handle);
+  eventFx.onSlowMo((cue) => sound.slowMo(cue));
   let viewDirty = false;
   const marblePos = { x: 0, y: 0, z: 0 };
 
@@ -135,18 +182,32 @@ function boot(): void {
     winDelay = -1;
     winInfo = null;
     releaseDelay = -1;
+    pendingUnlock = null;
+    unlockDelay = -1;
+    unlockCard.hide();
   }
 
   /** Drop every run effect and ease the camera back to the build view. */
   function resetRun(): void {
     runCam.release();
     slow.cancel();
+    runFx.reset();
+    gs.setVignette(0);
     eventFx.reset();
+    sound.endRun();
     gs.resetMachines();
+    gs.resetBells();
     gs.particles.clear();
   }
   const overlay = new FpsOverlay(root);
-  const badge = new PreviewBadge(root);
+  const tutorial = new TutorialController(root, {
+    ui,
+    gs,
+    state: () => state,
+    level: () => level,
+    phase: () => phase,
+    stopRun: () => stop(),
+  });
 
   // Look and quality: hash > remembered > default (quality: measured when unknown).
 
@@ -154,7 +215,6 @@ function boot(): void {
     const params = parseParams(location.hash);
     gs.setLook(look);
     gs.setQuality(quality);
-    badge.set(look);
     overlay.setEnabled(params.fps);
     overlay.setInfo(look, qualityKnown ? quality : 'auto', adaptDrops);
   }
@@ -221,12 +281,16 @@ function boot(): void {
       ui.setTrayRotation(state.rotation, gs.iso.step);
     });
     gs.setMood(moodForWorld(lv?.world));
+    sound.setBed(lv?.world ?? 1);
     gs.setBoard(state.radius, state.terrain);
+    // Bells after setBoard, which clears them.
+    gs.setBells(lv?.bells, lv?.melody, lv ? bellRimHeights(lv) : undefined);
     gs.syncPieces(state.all);
     gs.setActive(null);
     ui.setPhase('building');
     gs.setAimVisible(true);
     ui.setLevel(lv ? { order: lv.order, name: lv.name } : null);
+    tutorial.openLevel(lv);
     ui.setTool(state.tool);
     ui.setTray(state);
     ui.setTrayRotation(state.rotation, gs.iso.step);
@@ -243,7 +307,9 @@ function boot(): void {
       resetRun();
       gs.marble.hideMarble();
       ui.hideWin();
+      tutorial.openLevel(null);
       home.show();
+      sound.setBed(1);
       return;
     }
     const lv = r.kind === 'level' ? (LEVELS.find((l) => l.id === r.id) ?? null) : null;
@@ -288,7 +354,15 @@ function boot(): void {
       const h = hexAt(x, y);
       if (!h) return;
       hover = h;
-      state.tap(h);
+      const count = state.placedCount();
+      const rot = state.active?.rot;
+      const changed = state.tap(h);
+      if (changed) {
+        const now = state.placedCount();
+        if (now > count) sound.popUp();
+        else if (now < count) sound.popDown();
+        else if (state.active?.rot !== rot) sound.click();
+      }
       updateGhost();
     },
   });
@@ -308,8 +382,10 @@ function boot(): void {
     hover = null;
     state.deactivate();
     updateGhost();
+    tutorial.onPlay();
     playback = new Playback(state.toLayout(), state.radius);
     resetRun();
+    sound.beginRun(level?.world ?? 1);
     const motion = look === 'next' && !reducedMotion();
     runCam.enabled = motion;
     slow.enabled = motion;
@@ -338,8 +414,13 @@ function boot(): void {
       if (look !== 'next') gs.marble.burst(goalPos.x, goalPos.y + 0.3, goalPos.z);
       if (level) {
         const lv = level;
+        tutorial.onWin();
         const stars = starsFor(lv, true, state.placedCount());
+        const before = totalStars(levelIds);
         recordStars(lv.id, stars);
+        // Crossing a threshold unlocks a marble (the best one if several at once).
+        const won = newlyUnlocked(before, totalStars(levelIds));
+        pendingUnlock = won.length > 0 ? won[won.length - 1]! : null;
         const hasNext = LEVELS.findIndex((l) => l.id === lv.id) < LEVELS.length - 1;
         // Let the confetti (and the camera orbit) be seen before the card covers the board.
         const orbiting = look === 'next' && runCam.mode === 'orbit';
@@ -353,7 +434,8 @@ function boot(): void {
       // Let the camera settle back so the whole board and the ghost trail are in view.
       releaseDelay = 700;
       const reason = pb.missReason;
-      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss');
+      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss', reason ? MISS_ICONS[reason] : undefined);
+      if (level) tutorial.onMiss();
     }
   }
 
@@ -409,9 +491,15 @@ function boot(): void {
   function frame(now: number): void {
     const dtMs = Math.min(now - last, 100) * (import.meta.env.DEV ? dev.timeScale : 1);
     last = now;
+    tick(dtMs);
+    requestAnimationFrame(frame);
+  }
+  function tick(dtMs: number, draw = true): void {
     gs.iso.update(dtMs);
-    gs.update(dtMs);
+    // Smoke and machines keep time with the slowed marble (playback rate; 1 outside slow motion).
+    gs.update(dtMs, look === 'next' ? slow.rate : 1);
     ui.setFloatingTurn(phase === 'building' && !gs.iso.animating ? gs.activeScreenPos() : null);
+    tutorial.frame();
     if (winDelay >= 0) {
       winDelay -= dtMs;
       if (winDelay < 0 && winInfo) {
@@ -419,6 +507,16 @@ function boot(): void {
         winInfo = null;
         const flyFrom = look === 'next' && !reducedMotion() ? { ...gs.worldToScreen(goalPos.x, goalPos.y + 0.3, goalPos.z) } : undefined;
         ui.showWin({ ...info, flyFrom });
+        sound.win(info.stars);
+        if (pendingUnlock) unlockDelay = 1500 + info.stars * 280;
+      }
+    }
+    if (unlockDelay >= 0) {
+      unlockDelay -= dtMs;
+      if (unlockDelay < 0 && pendingUnlock) {
+        const def = pendingUnlock;
+        pendingUnlock = null;
+        unlockCard.show(def);
       }
     }
     if (releaseDelay >= 0) {
@@ -430,16 +528,32 @@ function boot(): void {
       // Slow motion stretches playback time only; the simulation steps exactly as before.
       const simDt = isNext ? slow.step(dtMs / 1000) : dtMs / 1000;
       if (playback.running) playback.advance(simDt);
-      if (isNext) eventFx.pump(playback);
+      for (let ev = playback.nextEvent(); ev !== null; ev = playback.nextEvent()) {
+        sound.event(ev);
+        if (ev.kind === 'bell' && ev.bell) gs.ringBell(ev.bell.index);
+        if (isNext) eventFx.dispatch(ev);
+      }
+      {
+        const sx = playback.cur.x - playback.prev.x;
+        const sy = playback.cur.y - playback.prev.y;
+        const sz = playback.cur.z - playback.prev.z;
+        sound.update(simDt, playback.running ? Math.sqrt(sx * sx + sy * sy + sz * sz) / SIM_DT : 0);
+      }
       const a = playback.alpha;
       const { prev, cur } = playback;
       marblePos.x = prev.x + (cur.x - prev.x) * a;
       marblePos.y = prev.y + (cur.y - prev.y) * a;
       marblePos.z = prev.z + (cur.z - prev.z) * a;
       gs.marble.setMarble(marblePos.x, marblePos.y, marblePos.z);
+      if (isNext) runFx.tick(simDt, marblePos);
       if (phase === 'running' && !playback.running) finish(playback);
     }
     if (isNext) {
+      // The slow-motion moment: push-in, streak behind the marble, edge vignette.
+      const depth = slow.depth;
+      runCam.setPush(depth);
+      gs.setVignette(depth);
+      gs.motionTrail.update(dtMs / 1000, marblePos.x, marblePos.y, marblePos.z, depth > 0.05 && playback !== null && playback.running, gs.towardCamera());
       runCam.update(dtMs / 1000, playback ? marblePos : null);
       shake.update(dtMs / 1000);
       const active = runCam.active || shake.active;
@@ -454,8 +568,8 @@ function boot(): void {
       gs.iso.setView(0, 0, 0, 1, 0, 0, 0);
       viewDirty = false;
     }
-    gs.marble.update(dtMs / 1000);
-    if (route?.kind !== 'home') {
+    gs.marble.update((dtMs / 1000) * (isNext ? slow.rate : 1));
+    if (route?.kind !== 'home' && draw) {
       gs.render();
       if (sampler) {
         const tier = sampler.push(dtMs);
@@ -478,15 +592,23 @@ function boot(): void {
       }
     }
     overlay.frame(dtMs, gs.renderer);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   if (import.meta.env.DEV) {
     const hook = {
       dev,
+      /** Advance one frame by `ms` of frame time, without waiting for the browser (screenshot scripts); draws only when asked. */
+      step: (ms: number, draw = false) => tick(ms, draw),
+      slow,
+      sound,
+      audioLog: sound.log,
+      runCam,
       gs,
       ui,
+      tutorial,
+      /** Client-pixel centre of a hex on screen (tests tap real tiles with it). */
+      tileAt: (q: number, r: number, level = 0) => gs.screenBoxOfHex(q, r, level),
       play,
       stop,
       openLevel: (id: string) => go({ kind: 'level', id }),

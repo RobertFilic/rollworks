@@ -34,6 +34,7 @@ const TiltShiftShader = {
     focusHalf: { value: TILT.focusHalf },
     falloff: { value: TILT.falloff },
     radius: { value: 2 },
+    vig: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -50,15 +51,23 @@ const TiltShiftShader = {
     uniform float focusHalf;
     uniform float falloff;
     uniform float radius;
+    uniform float vig;
     varying vec2 vUv;
     void main() {
       float m = smoothstep(focusHalf, focusHalf + falloff, abs(vUv.y - focusY));
       vec4 c = texture2D(tDiffuse, vUv);
-      if (m < 0.004) { gl_FragColor = c; return; }
-      vec2 s = dir * texel * radius * m;
-      vec4 sum = c * 0.2270270270;
-      sum += (texture2D(tDiffuse, vUv + s * 1.3846153846) + texture2D(tDiffuse, vUv - s * 1.3846153846)) * 0.3162162162;
-      sum += (texture2D(tDiffuse, vUv + s * 3.2307692308) + texture2D(tDiffuse, vUv - s * 3.2307692308)) * 0.0702702703;
+      vec4 sum = c;
+      if (m >= 0.004) {
+        vec2 s = dir * texel * radius * m;
+        sum = c * 0.2270270270;
+        sum += (texture2D(tDiffuse, vUv + s * 1.3846153846) + texture2D(tDiffuse, vUv - s * 1.3846153846)) * 0.3162162162;
+        sum += (texture2D(tDiffuse, vUv + s * 3.2307692308) + texture2D(tDiffuse, vUv - s * 3.2307692308)) * 0.0702702703;
+      }
+      // Slow-motion vignette (0 = off): darkens the screen edges, a little cool.
+      if (vig > 0.001) {
+        float e = smoothstep(0.24, 0.78, length((vUv - 0.5) * vec2(1.0, 1.1)));
+        sum.rgb *= 1.0 - vig * e * vec3(0.85, 0.9, 1.0);
+      }
       gl_FragColor = sum;
     }
   `,
@@ -96,6 +105,7 @@ export class PostChain {
   private h = 1;
   private pr = 1;
   private band: FocusBand = { centre: 0.5, height: 1 };
+  private vignette = 0;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -127,6 +137,7 @@ export class PostChain {
     this.renderer.info.autoReset = false;
     this.setSize(this.w, this.h, this.pr);
     this.setBand(this.band);
+    this.setVignette(this.vignette);
   }
 
   setSize(w: number, h: number, pixelRatio: number): void {
@@ -137,6 +148,12 @@ export class PostChain {
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(w, h);
     for (const t of this.tilt) (t.uniforms.radius!.value as number) = TILT.maxBlurPx * pixelRatio;
+  }
+
+  /** Slow-motion vignette strength, 0 = none (a uniform in the existing tilt-shift pass; no extra pass). */
+  setVignette(v: number): void {
+    this.vignette = v;
+    if (this.tilt[1]) this.tilt[1].uniforms.vig!.value = v;
   }
 
   /** Tell the blur where the board lives on screen (the area between header and tray). */

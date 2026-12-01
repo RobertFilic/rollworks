@@ -167,10 +167,31 @@ export interface TerrainTile {
   style?: 'hill' | 'wall';
 }
 
+// ---------------------------------------------------------------------------
+// Bells (melody levels)
+// ---------------------------------------------------------------------------
+
+/**
+ * A bell hanging over a hex. It rings whenever the marble moves into that hex, at any
+ * height, on track or in the air. Bells take no space: pieces can sit under them.
+ */
+export interface Bell {
+  q: number;
+  r: number;
+  /** Scale degree (0 = the world's root note, 1 = the next note up, …). Sets the pitch. */
+  note: number;
+}
+
 /** Everything on the board at the moment Play is pressed. */
 export interface Layout {
   pieces: readonly Placement[];
   terrain?: readonly TerrainTile[];
+  bells?: readonly Bell[];
+  /**
+   * Optional tune: indices into `bells` that must ring in this order before the goal counts.
+   * Other rings in between are allowed (the tune is a subsequence of what rang).
+   */
+  melody?: readonly number[];
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +207,8 @@ export type MissReason =
   | 'rolled-back' // rocked back and forth without reaching anything new
   | 'no-start'
   | 'splash' //     fell into water
-  | 'hit-wall'; //  flew into the side of a hill
+  | 'hit-wall' //   flew into the side of a hill
+  | 'melody'; //    reached the goal without playing the level's tune
 
 export type MarbleMode = 'track' | 'air' | 'done';
 
@@ -209,10 +231,12 @@ export interface MarbleState {
  * - take-off:    it left a track through an open end and is now flying/falling.
  * - launch:      a cannon fired it.          - bounce: a trampoline threw it.
  * - catch:       a catcher funnel caught it. - land:   it landed on a track from the air.
- * - goal:        it reached the goal.        - splash / hit-wall / fell / stuck / timeout: the run ended
+ * - bell:        it rang a bell (see SimEvent.bell).
+ * - goal:        it reached the goal.        - splash / hit-wall / wrong-tune / fell / stuck / timeout: the run ended
  *   without the goal (fell = landed on the ground, a hilltop, fell into a gap or off the board).
  */
 export type SimEventKind =
+  | 'bell'
   | 'enter-piece'
   | 'take-off'
   | 'launch'
@@ -222,6 +246,7 @@ export type SimEventKind =
   | 'goal'
   | 'splash'
   | 'hit-wall'
+  | 'wrong-tune'
   | 'fell'
   | 'stuck'
   | 'timeout';
@@ -236,6 +261,8 @@ export interface SimEvent {
   pos: Vec3;
   /** Marble speed (world units / s) when it happened. */
   speed: number;
+  /** 'bell' events: which bell (index into Layout.bells) and its note. */
+  bell?: { index: number; note: number };
 }
 
 export interface SimResult {
@@ -264,6 +291,10 @@ export interface LevelFile {
   radius: number;
   /** Special ground (water, gaps, hills). Optional; world 1 has none. */
   terrain?: TerrainTile[];
+  /** Bells over hexes (melody levels). */
+  bells?: Bell[];
+  /** Indices into `bells` that must ring in order before the goal counts. */
+  melody?: number[];
   /** Pieces the player cannot move: always includes exactly one start and one goal. */
   fixed: Placement[];
   /** Pieces the player can place, with counts. */

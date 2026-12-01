@@ -28,3 +28,14 @@ Rules
 - `fixed + solution` must reach the goal in the simulation. QA replays it on every change.
 - `solution` must fit inside `tray` counts and on the board.
 - Stars: 1 = reached the goal, 2 = used ≤ `par + 1` tray pieces, 3 = used ≤ `par`.
+
+## Bells and melodies (v1, World 3)
+```json
+"bells": [ { "q": -1, "r": 1, "note": 0 }, { "q": 1, "r": -1, "note": 2 } ],
+"melody": [0, 1]
+```
+- A bell hangs over a hex and rings when the marble moves into that hex (any height, on track or
+  flying). `note` is a scale degree in the world's pentatonic scale (0 = root).
+- `melody` (optional) lists bell indices that must ring in this order before the goal counts;
+  other rings in between are fine. Reaching the goal without the tune is a gentle miss
+  (`melody`, event `wrong-tune`).

@@ -3,7 +3,7 @@
  * rules for adding / removing / rotating. No three.js, no DOM: testable in node.
  */
 import { toRot } from '../core/hex';
-import type { Hex, Layout, Placement, Rot, TerrainTile, TrayPieceType } from '../core/types';
+import type { Bell, Hex, Layout, Placement, Rot, TerrainTile, TrayPieceType } from '../core/types';
 import { Board, type PlacementProblem } from '../track/board';
 import { pieceDef, TRAY_PIECES } from '../track/pieces';
 
@@ -15,6 +15,9 @@ export interface BoardSetup {
   tray?: Readonly<Partial<Record<TrayPieceType, number>>>;
   /** Water, gaps and hills. Optional; world 1 has none. */
   terrain?: readonly TerrainTile[];
+  /** Bells over hexes and the tune to ring (melody levels). */
+  bells?: readonly Bell[];
+  melody?: readonly number[];
 }
 
 /** What the player has selected: a tray piece to place, or the eraser. */
@@ -34,6 +37,8 @@ export class BuildState {
   private readonly fixedPieces: readonly Placement[];
   /** Special ground; never changes while the board is open. */
   readonly terrain: readonly TerrainTile[];
+  readonly bells: readonly Bell[];
+  readonly melody: readonly number[];
   private placedPieces: Placement[] = [];
   private counter = 1;
   private cachedBoard: Board | null = null;
@@ -51,6 +56,8 @@ export class BuildState {
     this.radius = setup.radius;
     this.fixedPieces = setup.fixed;
     this.terrain = setup.terrain ?? [];
+    this.bells = setup.bells ?? [];
+    this.melody = setup.melody ?? [];
     this.trayLimit = setup.tray;
     // Start with a piece the level actually offers.
     const first = TRAY_PIECES.find((t) => this.inTray(t));
@@ -92,7 +99,7 @@ export class BuildState {
 
   /** The layout handed to the simulation. */
   toLayout(): Layout {
-    return { pieces: this.all, terrain: this.terrain };
+    return { pieces: this.all, terrain: this.terrain, bells: this.bells, melody: this.melody };
   }
 
   board(): Board {

@@ -29,20 +29,23 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LEVEL_HEIGHT } from '../core/constants';
 import { corner, hexDistance, hexKey, hexToWorld, rotToYaw } from '../core/hex';
-import type { Hex, Placement, TerrainTile, Vec3 } from '../core/types';
+import type { Bell, Hex, Placement, TerrainTile, Vec3 } from '../core/types';
 import type { Preview } from '../build/buildState';
 import { pieceDef } from '../track/pieces';
 import { IsoCamera, type Insets } from '../camera/isoCamera';
 import { DROP_MS, dropPose, POP_MS, popScale, ripplePose, RIPPLE_DELAY_MS, RIPPLE_MS, springTurn, type Pose } from '../build/buildFx';
 import { reducedMotion } from '../build/motion';
 import { AimView } from './aimView';
+import { BellsView, type BellPlacement } from './bells';
 import { MachineRig, type MachinePulse } from './machines';
 import { Particles } from './particles';
+import { MotionTrail } from './motionTrail';
+import { aimFor, type Aim } from '../build/aimPreview';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { type BoardView, NextBoardMesh } from './boardNext';
 import { Island } from './island';
 import { buildScenery } from './scenery';
-import { MOODS, type Mood } from './mood';
+import { MOODS, paletteMood, type WorldMood } from './mood';
 import { PostChain } from './post';
 import { Sky } from './sky';
 import { MarbleView } from './marbleView';
@@ -97,6 +100,9 @@ function supportLength(p: Placement, all: readonly Placement[], groundLevel: num
   return p.level * LEVEL_HEIGHT + PLATE_BOTTOM - bottomY;
 }
 
+/** Edge darkening at the deepest point of slow motion (0..1; 0.3 = clearly there, still gentle). */
+const VIGNETTE_MAX = 0.32;
+
 export class GameScene {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -109,7 +115,7 @@ export class GameScene {
   private scenery: ReturnType<typeof buildScenery> | null = null;
   private sky: Sky | null = null;
   private post: PostChain | null = null;
-  private mood: Mood = 'meadow';
+  private mood: WorldMood = 'meadow';
   private boardRadius: number;
   private terrain: readonly TerrainTile[] = [];
   private readonly pieces = new Group();
@@ -121,13 +127,22 @@ export class GameScene {
   private quiet = true;
   private readonly pose: Pose = { dy: 0, sx: 1, sy: 1 };
   readonly particles = new Particles();
+  /** Streak behind the marble in slow motion ('next' look). */
+  readonly motionTrail = new MotionTrail();
+  /** Melody bells (World 3). Empty unless setBells was called for this board. */
+  private readonly bellsView = new BellsView();
+  private vignette = 0;
+  private vignetteEl: HTMLDivElement | null = null;
   private readonly aim = new AimView();
   private readonly sizeTmp = new Vector2();
   private readonly screen = { x: 0, y: 0 };
   private readonly swayObjs: Object3D[] = [];
   private swayScan = 0;
   private readonly collectSway = (o: Object3D): void => {
-    if (o.userData.sway) this.swayObjs.push(o);
+    // Only numeric sway (an amplitude in radians) is swayed here by rotating the object. Scenery
+    // flags `sway: true` and bends its tops in the vertex shader; rotating its instanced meshes
+    // (which sit at the board origin) made whole trees bob up and down across the island.
+    if (typeof o.userData.sway === 'number') this.swayObjs.push(o);
   };
   private readonly ghosts = new Map<string, PieceView>();
   private activeGhost: PieceView | null = null;
@@ -184,7 +199,7 @@ export class GameScene {
     this.marble.group.name = 'marble';
     this.particles.points.name = 'particles';
     this.aim.group.name = 'aim';
-    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group);
+    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh, this.bellsView.group);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
     const outer = new Shape();
@@ -243,8 +258,8 @@ export class GameScene {
     this.applyQuality();
   }
 
-  /** Pick the atmosphere: 'meadow' (world 1, free build) or 'valley' (world 2). Visible in 'next' only. */
-  setMood(m: Mood): void {
+  /** Pick the atmosphere: 'meadow' (world 1, free build), 'valley' (world 2) or 'music' (world 3). Visible in 'next' only. */
+  setMood(m: WorldMood): void {
     if (m === this.mood) return;
     this.mood = m;
     if (this.look === 'next') {
@@ -268,7 +283,7 @@ export class GameScene {
         this.sky = new Sky();
         this.sky.skyMesh.name = 'sky';
         this.sky.clouds.name = 'clouds';
-        this.scene.add(this.sky.skyMesh, this.sky.clouds);
+        this.scene.add(this.sky.skyMesh, this.sky.clouds, this.sky.notes);
       }
       this.sky.skyMesh.visible = true;
       this.sky.clouds.visible = true;
@@ -277,6 +292,7 @@ export class GameScene {
       if (this.sky) {
         this.sky.skyMesh.visible = false;
         this.sky.clouds.visible = false;
+        this.sky.notes.visible = false;
       }
       this.disposeIsland();
       this.scene.fog = null;
@@ -295,12 +311,13 @@ export class GameScene {
     this.rebuildBoard();
     this.invalidateMaterials();
     this.particles.clear();
-    if (next) this.aim.setPlacements(this.lastAll);
+    if (next) this.aim.setPlacements(this.lastAll, this.terrain);
     else this.aim.clear();
   }
 
   /** Pieces and the marble are drawn differently per look and tier; rebuild their views when that changes. */
   private refreshStyle(): void {
+    this.bellsView.setStyle(this.look, this.quality);
     this.marble.setStyle(this.look, this.quality, this.env);
     if (!this.factory.setStyle(this.look, this.quality, this.env)) return;
     for (const e of this.entries.values()) this.pieces.remove(e.view.group);
@@ -339,7 +356,7 @@ export class GameScene {
     this.scenery = buildScenery({
       radius: this.boardRadius,
       terrain: this.terrain,
-      mood: this.mood,
+      mood: paletteMood(this.mood), // the scenery has no music palette; the meadow's fits
       quality: this.quality,
       seed: `${this.boardRadius}|${JSON.stringify(this.terrain)}`,
     });
@@ -390,6 +407,7 @@ export class GameScene {
     }
     this.refreshStyle();
     this.resize();
+    this.applyVignette();
   }
 
   private fitShadow(boardRadius: number): void {
@@ -424,6 +442,7 @@ export class GameScene {
     this.marble.clearConfetti();
     this.particles.clear();
     this.aim.clear();
+    this.bellsView.clear();
     this.fitShadow(boardRadius);
     this.iso.setBoardRadius(boardRadius * Math.sqrt(3));
     if (this.next) this.iso.setTight(boardRadius);
@@ -434,7 +453,8 @@ export class GameScene {
   private rebuildBoard(): void {
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
-    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
+    // The music dusk's warm light also greys the pale blue tile: it uses the Valley's bluer one.
+    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood === 'music' ? 'valley' : paletteMood(this.mood), this.quality) : new BoardMesh(this.boardRadius, this.terrain);
     this.boardMesh.group.name = 'board';
     this.scene.add(this.boardMesh.group);
     for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
@@ -510,7 +530,7 @@ export class GameScene {
     }
     this.quiet = false;
     this.list = [...this.entries.values()];
-    if (this.next) this.aim.setPlacements(all);
+    if (this.next) this.aim.setPlacements(all, this.terrain);
     // New pieces drop in; their neighbours ripple; reduced motion just puffs.
     for (const f of fresh) {
       if (calm) continue;
@@ -565,7 +585,7 @@ export class GameScene {
   }
 
   /** Advance piece animations (turns, drop-ins, machines, particles). Cheap when nothing moves. */
-  update(dtMs: number): void {
+  update(dtMs: number, fxScale = 1): void {
     const dtS = dtMs / 1000;
     this.timeS += dtS;
     if (this.next) {
@@ -573,6 +593,7 @@ export class GameScene {
       this.scenery?.update(this.timeS);
     }
     this.boardMesh.update(this.timeS);
+    this.bellsView.update(dtS * fxScale);
     const next = this.next;
     const calm = reducedMotion();
     const list = this.list;
@@ -586,7 +607,7 @@ export class GameScene {
         e.view.group.rotation.y = e.yaw;
       }
       if (e.fxKind !== 0) this.stepBuildFx(e, dtMs);
-      if (e.rig) e.rig.update(dtS, this.timeS, calm);
+      if (e.rig) e.rig.update(dtS * fxScale, this.timeS, calm);
     }
     if (this.dying.length > 0) {
       for (let i = this.dying.length - 1; i >= 0; i--) {
@@ -605,7 +626,8 @@ export class GameScene {
       if (this.activeGhost && !calm) this.activeGhost.group.scale.setScalar(1 + 0.02 * Math.sin(this.timeS * 6));
       this.renderer.getDrawingBufferSize(this.sizeTmp);
       const cam = this.iso.camera;
-      this.particles.update(dtS, this.sizeTmp.y / ((cam.top - cam.bottom) / cam.zoom));
+      // Particles (smoke included) and machines keep time with the marble, so slow motion slows them too.
+      this.particles.update(dtS * fxScale, this.sizeTmp.y / ((cam.top - cam.bottom) / cam.zoom));
     }
     if (this.activeRing.visible) this.activeRingMat.opacity = 0.7 + 0.15 * Math.sin(performance.now() / 300);
   }
@@ -669,6 +691,32 @@ export class GameScene {
     if (pieceId !== null) this.entries.get(pieceId)?.rig?.setBusy(busy);
   }
 
+  /**
+   * Hang melody bells over their hexes (call after setBoard, when a level opens). `melody` = bell
+   * indices of the tune (numbers 1, 2, 3 ... are drawn on them). `rimY` = world height of each bell's
+   * rim (see `bellRimHeights` in src/levels); left out, each bell hangs above what stands there now.
+   * `setBells(undefined)` removes them. Switching boards clears them too.
+   */
+  setBells(bells: readonly Bell[] | undefined, melody?: readonly number[], rimY?: readonly number[]): void {
+    const placements: BellPlacement[] = (bells ?? []).map((b, i) => {
+      const groundY = this.groundY(b);
+      let top = groundY;
+      for (const p of this.lastAll) if (p.q === b.q && p.r === b.r) top = Math.max(top, (p.level + pieceDef(p.type).height) * LEVEL_HEIGHT);
+      return { groundY, rimY: rimY?.[i] ?? top + 0.55 };
+    });
+    this.bellsView.set(bells, melody, placements);
+  }
+
+  /** A 'bell' SimEvent played: swing and flash bell `index` (and tick it if it is the next note of the tune). */
+  ringBell(index: number): void {
+    this.bellsView.ring(index);
+  }
+
+  /** Run stopped or restarted: bells still, ticks cleared. */
+  resetBells(): void {
+    this.bellsView.reset();
+  }
+
   /** Calm every machine (lifts stop spinning fast). Call when a run ends or is cancelled. */
   resetMachines(): void {
     for (const e of this.list) e.rig?.setBusy(false);
@@ -677,6 +725,42 @@ export class GameScene {
   /** The placement with this id as last synced (cannon direction for smoke, etc.). */
   placementOf(id: string | null): Placement | undefined {
     return id === null ? undefined : this.lastAll.find((p) => p.id === id);
+  }
+
+  /** The predicted shot of a cannon or trampoline (landing spot, flight time), or null. */
+  aimOf(pieceId: string | null): Aim | null {
+    const p = this.placementOf(pieceId);
+    return p ? aimFor(p, this.lastAll, 14, this.terrain) : null;
+  }
+
+  /**
+   * Slow-motion vignette, 0..1 of its full strength. Medium/high darken the screen edges inside the
+   * existing tilt-shift pass (a uniform); low uses a CSS radial gradient laid over the canvas.
+   */
+  setVignette(v: number): void {
+    const q = Math.round(Math.min(Math.max(v, 0), 1) * 100) / 100;
+    if (q === this.vignette) return;
+    this.vignette = q;
+    this.applyVignette();
+  }
+
+  private applyVignette(): void {
+    const strength = this.vignette * VIGNETTE_MAX;
+    if (this.post) {
+      this.post.setVignette(strength);
+      if (this.vignetteEl) this.vignetteEl.style.opacity = '0';
+      return;
+    }
+    if (strength <= 0 && !this.vignetteEl) return;
+    if (!this.vignetteEl) {
+      const el = document.createElement('div');
+      el.className = 'slowmo-vignette';
+      el.style.cssText =
+        'position:absolute;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(10,22,48,0) 52%,rgba(10,22,48,0.9) 118%);';
+      this.canvas.insertAdjacentElement('afterend', el);
+      this.vignetteEl = el;
+    }
+    this.vignetteEl.style.opacity = String(Math.min(1, strength * 1.6));
   }
 
   /** Aim previews are for building: hide them while the marble runs. */
@@ -706,6 +790,33 @@ export class GameScene {
     this.screen.x = r.left + ((this.projected.x + 1) / 2) * r.width;
     this.screen.y = r.top + ((1 - this.projected.y) / 2) * r.height;
     return this.screen;
+  }
+
+  /**
+   * Client-pixel centre and half-size of a hex on screen (ground top, raised by `level`),
+   * for overlays that point at a tile. Follows camera turns because it projects
+   * every call. Returns a fresh object.
+   */
+  screenBoxOfHex(q: number, r: number, level = 0): { x: number; y: number; rx: number; ry: number } {
+    const h = { q, r };
+    const y = this.groundY(h) + Math.max(level, 0) * 0.5;
+    const c = hexToWorld(h, 0);
+    const rect = this.canvas.getBoundingClientRect();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < 6; i++) {
+      const k = corner(i);
+      this.projected.set(c.x + k.x, y, c.z + k.z).project(this.iso.camera);
+      const sx = rect.left + ((this.projected.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - this.projected.y) / 2) * rect.height;
+      minX = Math.min(minX, sx);
+      maxX = Math.max(maxX, sx);
+      minY = Math.min(minY, sy);
+      maxY = Math.max(maxY, sy);
+    }
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, rx: (maxX - minX) / 2, ry: (maxY - minY) / 2 };
   }
 
   /** Client-pixel position of a point above the active piece, or null when none. */
@@ -763,7 +874,10 @@ export class GameScene {
     this.activeRingMat.dispose();
     this.marble.dispose();
     this.particles.dispose();
+    this.motionTrail.dispose();
+    this.vignetteEl?.remove();
     this.aim.dispose();
+    this.bellsView.dispose();
     this.post?.dispose();
     this.disposeIsland();
     this.sky?.dispose();

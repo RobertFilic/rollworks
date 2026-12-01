@@ -5,6 +5,7 @@ import type { BuildState, Tool } from '../build/buildState';
 import { PIECE_COLORS, cssColor } from '../render/palette';
 import { ICONS, starSvg } from './icons';
 import { getLang, onLangChange, setLang, t, type StringKey } from './i18n';
+import { createSoundButton } from './soundButton';
 import './ui.css';
 
 /**
@@ -15,7 +16,7 @@ import './ui.css';
  * outputs toward 90°. The SVGs are drawn as straight 0°/180°, curve 180°/60°,
  * drop arrow → 0°, machines output → 0°, hence these offsets.
  */
-const ICON_OFFSET_DEG: Record<TrayPieceType, number> = {
+export const ICON_OFFSET_DEG: Record<TrayPieceType, number> = {
   straight: 90,
   curve: 30,
   drop: 270,
@@ -78,7 +79,7 @@ export class GameUI {
   private readonly toast = el('div', 'ui-toast');
   private readonly hint = el('div', 'ui-hint');
   private phase: UiPhase = 'building';
-  private message: { kind: MessageKind; key: StringKey } | null = null;
+  private message: { kind: MessageKind; key: StringKey; icon?: string } | null = null;
   private readonly homeBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly levelLabel = el('div', 'ui-level');
@@ -99,7 +100,7 @@ export class GameUI {
     const camL = this.iconButton('camLeft', 'camLeft', () => handlers.onRotateCamera(-1));
     const camR = this.iconButton('camRight', 'camRight', () => handlers.onRotateCamera(1));
     this.homeBtn = this.iconButton('home', 'homeBtn', () => handlers.onHome());
-    this.top.append(this.homeBtn, this.langBtn, el('div', 'ui-spacer'), camL, camR, this.levelLabel);
+    this.top.append(this.homeBtn, this.langBtn, createSoundButton(), el('div', 'ui-spacer'), camL, camR, this.levelLabel);
 
     // Dock: tool row + play.
     const tools = this.tools;
@@ -107,6 +108,7 @@ export class GameUI {
     tools.append(this.toolButton('erase'));
     this.rotateBtn = this.iconButton('turnPiece', 'turnPiece', () => handlers.onRotatePiece(), true);
     this.rotateBtn.classList.add('ui-rotate');
+    this.rotateBtn.dataset.sfx = 'click';
     tools.append(this.rotateBtn);
 
     this.playBtn = this.button('ui-btn ui-play', '', () => {
@@ -121,6 +123,7 @@ export class GameUI {
     this.floatBtn = this.button('ui-btn ui-float', `<span class="ui-icon">${ICONS.turnPiece}</span>`, () => handlers.onRotatePiece());
     this.labelled.push({ node: this.floatBtn, key: 'turnActive', attr: 'aria-label' });
     this.floatBtn.hidden = true;
+    this.floatBtn.dataset.sfx = 'click';
     // Never let a press here reach anything underneath.
     for (const ev of ['pointerdown', 'pointerup', 'touchstart']) this.floatBtn.addEventListener(ev, (e) => e.stopPropagation());
 
@@ -138,6 +141,23 @@ export class GameUI {
     this.refreshText();
     this.setPhase('building');
     this.setTool('straight');
+  }
+
+  /** Buttons the ghost hand points at. */
+  toolEl(tool: Tool): HTMLElement | undefined {
+    return this.toolButtons.get(tool);
+  }
+  get playEl(): HTMLElement {
+    return this.playBtn;
+  }
+  get resetEl(): HTMLElement {
+    return this.resetBtn;
+  }
+  get floatEl(): HTMLElement {
+    return this.floatBtn;
+  }
+  get rotateEl(): HTMLElement {
+    return this.rotateBtn;
   }
 
   private button(cls: string, html: string, onClick: () => void): HTMLButtonElement {
@@ -312,8 +332,9 @@ export class GameUI {
     }
   }
 
-  showMessage(kind: MessageKind, key: StringKey): void {
-    this.message = { kind, key };
+  /** `icon` is a picture for kids who can't read the text (a splash, a bonk...). */
+  showMessage(kind: MessageKind, key: StringKey, icon?: string): void {
+    this.message = { kind, key, icon };
     this.toast.className = `ui-toast show ${kind}`;
     this.refreshText();
   }
@@ -339,15 +360,16 @@ export class GameUI {
     this.playIcon.innerHTML = ICONS[icon];
     this.playLabel.textContent = t(label);
     this.playBtn.classList.toggle('running', this.phase === 'running');
-    this.hint.textContent = t('hintStart');
+    // A picture sequence (piece, tap, tile) for kids who can't read, then the words.
+    this.hint.innerHTML = `<span class="ui-hint-icons" aria-hidden="true"><span class="ui-hint-ic piece">${ICONS.straight}</span><i>›</i><span class="ui-hint-ic">${ICONS.tap}</span><i>›</i><span class="ui-hint-ic tile">${ICONS.hexes}</span></span><span class="ui-hint-text"></span>`;
+    this.hint.querySelector('.ui-hint-text')!.textContent = t('hintStart');
     const info = this.levelInfo;
     this.levelLabel.hidden = !info;
     if (info) this.levelLabel.textContent = `${t('levelWord')} ${info.order} · ${info.name[getLang()]}`;
     if (this.winInfo && this.winLang !== getLang()) this.renderWin();
     if (this.message) {
-      const emoji = this.message.kind === 'win' ? '🎉' : '🌈';
-      const head = this.message.kind === 'win' ? `<div class="ui-toast-emoji">${emoji}</div>` : `<div class="ui-toast-emoji">${emoji}</div>`;
-      this.toast.innerHTML = `${head}<div class="ui-toast-text"></div>`;
+      const emoji = this.message.icon ?? (this.message.kind === 'win' ? '🎉' : '🌈');
+      this.toast.innerHTML = `<div class="ui-toast-emoji" aria-hidden="true">${emoji}</div><div class="ui-toast-text"></div>`;
       this.toast.querySelector('.ui-toast-text')!.textContent = t(this.message.key);
     }
   }

@@ -8,6 +8,8 @@ import type { Vec3 } from '../core/types';
 export type CamMode = 'build' | 'follow' | 'orbit';
 
 export const FOLLOW_ZOOM = 1.2;
+/** Zoom during a slow-motion flight: pushed in on the marble. */
+export const PUSH_ZOOM = 1.5;
 export const ORBIT_ZOOM = 1.25;
 /** Win orbit: how long and how far (radians, must stay <= 60 degrees). */
 export const ORBIT_MS = 1500;
@@ -30,6 +32,11 @@ export class RunCamera {
   private gx = 0;
   private gy = 0;
   private gz = 0;
+  /** 0..1: how far the slow-motion push-in has come (damped toward `pushTarget`). */
+  push = 0;
+  private pushTarget = 0;
+  /** The shot being followed: where the flight started and where it will land. */
+  private shot: { sx: number; sz: number; lx: number; ly: number; lz: number; inv: number } | null = null;
 
   /** True while the view differs from the build view (so IsoCamera needs updating). */
   get active(): boolean {
@@ -44,6 +51,40 @@ export class RunCamera {
   /** Back to the build view (Reset, Stop, or a missed run settling). */
   release(): void {
     this.mode = 'build';
+    this.pushTarget = 0;
+    this.push = 0;
+    this.shot = null;
+  }
+
+  /**
+   * A cannon or trampoline flight begins: remember where it starts and lands so the push-in can slide
+   * from the marble toward the landing spot and keep it in frame at the end. No-op when the camera is off.
+   */
+  startShot(from: Vec3, landing: Vec3): void {
+    if (!this.enabled) return;
+    const dx = landing.x - from.x;
+    const dz = landing.z - from.z;
+    const d2 = dx * dx + dz * dz;
+    this.shot = { sx: from.x, sz: from.z, lx: landing.x, ly: landing.y, lz: landing.z, inv: d2 > 1e-6 ? 1 / d2 : 0 };
+  }
+
+  /** Forget the shot (a flight with no known landing): no push-in. */
+  clearShot(): void {
+    this.shot = null;
+    this.pushTarget = 0;
+  }
+
+  /** How deep the slow-motion moment is (0..1); the push-in follows it, damped. */
+  setPush(depth: number): void {
+    this.pushTarget = this.enabled && this.shot ? Math.min(Math.max(depth, 0), 1) : 0;
+  }
+
+  /** Share of the flight covered so far (0 at the muzzle, 1 over the landing spot). */
+  shotProgress(marble: Vec3): number {
+    const s = this.shot;
+    if (!s) return 0;
+    const t = ((marble.x - s.sx) * (s.lx - s.sx) + (marble.z - s.sz) * (s.lz - s.sz)) * s.inv;
+    return Math.min(Math.max(t, 0), 1);
   }
 
   /** The marble reached the goal: orbit around it. */
@@ -73,6 +114,21 @@ export class RunCamera {
       tzoom = FOLLOW_ZOOM;
       kFocus = 4.5;
       kZoom = 2.5;
+      const sh = this.shot;
+      if (sh && this.push > 1e-3) {
+        // Slow-motion push-in: lock on the marble, then slide toward the landing spot over the last
+        // two thirds of the flight so it is in frame when the marble gets there.
+        const w = this.push;
+        const p = this.shotProgress(marble);
+        const a = Math.min(Math.max((p - 0.3) / 0.7, 0), 1);
+        const k = a * a * (3 - 2 * a) * 0.9;
+        tx += (marble.x * (1 - k) + sh.lx * k - tx) * w;
+        ty += (marble.y * (1 - k) + sh.ly * k - ty) * w;
+        tz += (marble.z * (1 - k) + sh.lz * k - tz) * w;
+        tzoom = FOLLOW_ZOOM + (PUSH_ZOOM - FOLLOW_ZOOM) * w;
+        kFocus = 4.5 + 2 * w;
+        kZoom = 2.5 + 2 * w;
+      }
     } else if (this.mode === 'orbit') {
       this.orbitT = Math.min(this.orbitT + dtS * 1000, ORBIT_MS);
       tx = this.gx * 0.85;
@@ -89,6 +145,11 @@ export class RunCamera {
     this.fy += (ty - this.fy) * f;
     this.fz += (tz - this.fz) * f;
     this.zoom += (tzoom - this.zoom) * z;
+    this.push += (this.pushTarget - this.push) * damp(this.pushTarget > this.push ? 6 : 3.2, dtS);
+    if (this.pushTarget === 0 && this.push < 1e-3) {
+      this.push = 0;
+      if (this.mode !== 'follow') this.shot = null;
+    }
     if (this.mode !== 'orbit') this.orbit += (tor - this.orbit) * damp(6, dtS);
     if (this.mode === 'build') {
       // Settle exactly on the build view so an idle board is untouched.
@@ -128,32 +189,105 @@ export class Shake {
   }
 }
 
-/** Slow motion: scales playback time, never the simulation. ~0.4x for ~0.6 s of sim time. */
-export const SLOW_RATE = 0.4;
-export const SLOW_SIM_SECONDS = 0.6;
+/**
+ * Slow motion scales PLAYBACK time only; the simulation steps exactly as before, so results never
+ * change. A moment has three parts, in real time: ease in (about 150 ms) to a low rate, hold while
+ * the marble travels the first part of its flight (up to and just past the apex, i.e. over the gap),
+ * then ease out (about 300 ms) so the landing plays at full speed. The hold is measured in
+ * simulation seconds and comes from the predicted flight time of the aim preview, never a fixed 0.6 s.
+ */
+export type SlowKind = 'launch' | 'bounce';
+export const SLOW_IN_S = 0.15;
+export const SLOW_OUT_S = 0.3;
+export const SLOW_PROFILE: Readonly<Record<SlowKind, { rate: number; holdFrac: number }>> = {
+  /** Cannon: deep and long, 1.25 s flight. */
+  launch: { rate: 0.25, holdFrac: 0.58 },
+  /** Trampoline: same treatment, shallower and shorter. */
+  bounce: { rate: 0.35, holdFrac: 0.45 },
+};
+/** Never stay slow longer than this in real seconds, however long the flight. */
+export const SLOW_HOLD_MAX_REAL_S = 2.4;
+
+/** Simulation seconds (counted from the launch) after which the ease-out begins. */
+export function slowHoldSim(kind: SlowKind, flightS: number): number {
+  const p = SLOW_PROFILE[kind];
+  return Math.max(0, Math.min(flightS * p.holdFrac, SLOW_HOLD_MAX_REAL_S * p.rate));
+}
+
+export type SlowPhase = 'idle' | 'in' | 'hold' | 'out';
 
 export class SlowMo {
   enabled = true;
   /** Current playback rate, 1 = normal. */
   rate = 1;
-  private remaining = 0;
+  phase: SlowPhase = 'idle';
+  /** Called when the moment starts ('in') and when it is over ('idle') (for sound, later). */
+  onPhase: ((p: SlowPhase) => void) | null = null;
+  private target = 1;
+  private holdSim = 0;
+  private simSince = 0;
+  private realInPhase = 0;
+  private rateAtPhase = 1;
 
-  trigger(): void {
-    if (this.enabled) this.remaining = SLOW_SIM_SECONDS;
+  /** The marble was launched. `flightS` = predicted flight time (aim preview). */
+  trigger(kind: SlowKind = 'launch', flightS = 1.2): void {
+    if (!this.enabled) return;
+    this.target = SLOW_PROFILE[kind].rate;
+    this.holdSim = slowHoldSim(kind, flightS);
+    this.simSince = 0;
+    this.enter('in');
+  }
+
+  /** The flight is over (landed, caught, splashed, hit a wall): start easing back now. */
+  release(): void {
+    if (this.phase === 'in' || this.phase === 'hold') this.enter('out');
   }
 
   cancel(): void {
-    this.remaining = 0;
+    const was = this.phase;
+    this.phase = 'idle';
     this.rate = 1;
+    if (was !== 'idle') this.onPhase?.('idle');
   }
 
-  /** Real frame time in, time to feed Playback out. Eases the rate in and out. */
+  /** 0 (normal speed) .. 1 (fully slowed): drives the push-in, vignette and trail. */
+  get depth(): number {
+    if (this.phase === 'idle') return 0;
+    return Math.min(Math.max((1 - this.rate) / (1 - this.target), 0), 1);
+  }
+
+  private enter(p: SlowPhase): void {
+    const from = this.phase;
+    this.phase = p;
+    this.realInPhase = 0;
+    this.rateAtPhase = this.rate;
+    if (p === 'in' && from === 'idle') this.onPhase?.('in');
+    if (p === 'idle') this.onPhase?.('idle');
+  }
+
+  /** Real frame time in, time to feed Playback out. */
   step(dtS: number): number {
-    const target = this.remaining > 0 ? SLOW_RATE : 1;
-    this.rate += (target - this.rate) * damp(18, dtS);
-    if (Math.abs(this.rate - target) < 0.005) this.rate = target;
+    if (this.phase === 'idle') return dtS;
+    this.realInPhase += dtS;
+    const sm = (t: number): number => {
+      const c = Math.min(Math.max(t, 0), 1);
+      return c * c * (3 - 2 * c);
+    };
+    if (this.phase === 'in') {
+      this.rate = this.rateAtPhase + (this.target - this.rateAtPhase) * sm(this.realInPhase / SLOW_IN_S);
+      if (this.realInPhase >= SLOW_IN_S) this.enter('hold');
+    } else if (this.phase === 'out') {
+      this.rate = this.rateAtPhase + (1 - this.rateAtPhase) * sm(this.realInPhase / SLOW_OUT_S);
+      if (this.realInPhase >= SLOW_OUT_S) {
+        this.rate = 1;
+        this.enter('idle');
+      }
+    } else {
+      this.rate = this.target;
+    }
     const sim = dtS * this.rate;
-    if (this.remaining > 0) this.remaining = Math.max(0, this.remaining - sim);
+    this.simSince += sim;
+    if (this.phase === 'hold' && this.simSince >= this.holdSim) this.enter('out');
     return sim;
   }
 }

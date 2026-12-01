@@ -484,3 +484,51 @@ describe('event stream', () => {
     expect(launch.speed).toBeGreaterThan(5);
   });
 });
+
+describe('bells and melodies', () => {
+  // start -> s1 -> s2 -> goal along side 0: hexes (-3,3) (-2,2) (-1,1) (0,0).
+  const pieces: Placement[] = [
+    { id: 'start', type: 'start', q: -3, r: 3, level: 0, rot: 0 },
+    { id: 's1', type: 'straight', q: -2, r: 2, level: 0, rot: 0 },
+    { id: 's2', type: 'straight', q: -1, r: 1, level: 0, rot: 0 },
+    { id: 'g', type: 'goal', q: 0, r: 0, level: 0, rot: 0 },
+  ];
+  const bells = [
+    { q: -2, r: 2, note: 0 },
+    { q: -1, r: 1, note: 2 },
+    { q: 3, r: -3, note: 4 }, // off the route: never rings
+  ];
+  const run = (melody?: number[]) => simulate({ pieces, bells, ...(melody ? { melody } : {}) }, { radius: 4 });
+
+  it('rings each bell the marble passes, once per visit, with its note', () => {
+    const res = run();
+    const rung = res.events.filter((e) => e.kind === 'bell').map((e) => e.bell);
+    expect(rung).toEqual([
+      { index: 0, note: 0 },
+      { index: 1, note: 2 },
+    ]);
+    expect(res.outcome).toBe('goal');
+  });
+
+  it('a level tune in the right order lets the goal count', () => {
+    expect(run([0, 1]).outcome).toBe('goal');
+    expect(run([1]).outcome).toBe('goal'); // extra rings around the tune are fine
+  });
+
+  it('a tune in the wrong order, or with a bell never rung, is a gentle miss', () => {
+    const wrongOrder = run([1, 0]);
+    expect(wrongOrder.outcome).toBe('miss');
+    expect(wrongOrder.missReason).toBe('melody');
+    expect(wrongOrder.events.at(-1)!.kind).toBe('wrong-tune');
+    expect(run([0, 2]).missReason).toBe('melody');
+  });
+
+  it('a bell over the goal rings as the marble arrives, in time to count', () => {
+    const withGoalBell = simulate({ pieces, bells: [...bells, { q: 0, r: 0, note: 5 }], melody: [0, 1, 3] }, { radius: 4 });
+    expect(withGoalBell.outcome).toBe('goal');
+  });
+
+  it('bells ring the same way every run', () => {
+    expect(run([0, 1]).events).toEqual(run([0, 1]).events);
+  });
+});

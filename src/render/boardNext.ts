@@ -22,7 +22,7 @@ import { corner, hexesInRadius, hexKey, hexToWorld, neighbor } from '../core/hex
 import type { Hex, Side, TerrainTile } from '../core/types';
 import { COLORS } from './palette';
 import { hexPrism } from './hexShape';
-import type { Mood } from './mood';
+import { MOODS, type Mood } from './mood';
 import type { Quality } from './settings';
 import { hillGeometry, pitGeometry, wallGeometry } from './terrainNext';
 import { lowWaterMaterial, richWaterMaterial, waterGeometry, waveLinesTexture, type RichWater, type WaterHex } from './waterNext';
@@ -292,11 +292,11 @@ export class NextBoardMesh implements BoardView {
     }
     this.waterMap = waterHexes.length && quality === 'low' ? waveLinesTexture() : null;
     if (waterHexes.length) {
-      const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 2 : 5);
+      const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 3 : 5);
       if (quality === 'low') {
         this.waterMat = lowWaterMaterial(this.waterMap);
       } else {
-        this.rich = richWaterMaterial();
+        this.rich = richWaterMaterial({ sky: 0xc4e8ff, sun: MOODS[mood].sunPos });
         this.waterMat = this.rich.material;
       }
       const mesh = new Mesh(g, this.waterMat);

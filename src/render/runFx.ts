@@ -9,7 +9,15 @@ import type { FxName } from '../build/eventFx';
 import type { RunCamera, Shake, SlowMo } from '../camera/runCamera';
 import type { GameScene } from './scene';
 
+/** How long (sim seconds) a cannon shot keeps shedding smoke wisps, and how often. */
+export const WISP_SECONDS = 0.5;
+export const WISP_EVERY = 0.045;
+
 export class RunFx {
+  private wispLeft = 0;
+  private wispAcc = 0;
+  private wispEvery = WISP_EVERY;
+
   constructor(
     private readonly gs: GameScene,
     private readonly cam: RunCamera,
@@ -17,6 +25,28 @@ export class RunFx {
     private readonly slow: SlowMo,
     private readonly lowQuality: () => boolean,
   ) {}
+
+  /** Forget the flight in progress (a run was stopped or restarted). */
+  reset(): void {
+    this.wispLeft = 0;
+    this.wispAcc = 0;
+    this.gs.motionTrail.clear();
+  }
+
+  /**
+   * Per-frame work that follows the marble: the wisps of smoke left along the first part of a cannon
+   * flight. `simDt` is playback time, so wisps are denser in slow motion exactly as the marble is.
+   */
+  tick(simDt: number, marble: { x: number; y: number; z: number }): void {
+    if (this.wispLeft <= 0) return;
+    this.wispLeft -= simDt;
+    this.wispAcc += simDt;
+    const age = 1 - Math.max(this.wispLeft, 0) / WISP_SECONDS;
+    while (this.wispAcc >= this.wispEvery) {
+      this.wispAcc -= this.wispEvery;
+      this.gs.particles.wisp(marble.x, marble.y, marble.z, age);
+    }
+  }
 
   /** Sink for EventFx. */
   readonly handle = (fx: FxName, ev: SimEvent): void => {
@@ -38,8 +68,24 @@ export class RunFx {
       case 'shake':
         if (!calm && !this.lowQuality()) this.shake.kick(ev.kind === 'hit-wall' ? 0.07 : 0.075);
         break;
-      case 'slowmo':
-        this.slow.trigger();
+      case 'slowmo': {
+        // Timing comes from the flight itself: the aim preview's predicted landing time.
+        const kind = ev.kind === 'bounce' ? 'bounce' : 'launch';
+        const aim = gs.aimOf(ev.pieceId);
+        this.slow.trigger(kind, aim ? aim.flightS : kind === 'bounce' ? 1.1 : 1.25);
+        if (aim) this.cam.startShot(p, aim.landing);
+        else this.cam.clearShot();
+        gs.motionTrail.clear();
+        if (kind === 'launch') {
+          this.wispLeft = WISP_SECONDS;
+          this.wispAcc = 0;
+          this.wispEvery = this.lowQuality() ? WISP_EVERY * 2 : WISP_EVERY;
+        }
+        break;
+      }
+      case 'slowmo-end':
+        this.slow.release();
+        this.wispLeft = 0;
         break;
       case 'tramp-rebound':
         gs.pulseMachine(ev.pieceId, 'bounce');

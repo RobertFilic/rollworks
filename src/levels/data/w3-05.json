@@ -1,0 +1,153 @@
+{
+  "format": 1,
+  "id": "w3-05",
+  "world": 3,
+  "order": 5,
+  "name": {
+    "en": "Little Melody",
+    "sl": "Mala melodija"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -3,
+      "r": 3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "water"
+    }
+  ],
+  "bells": [
+    {
+      "q": -2,
+      "r": 2,
+      "note": 2
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "note": 1
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "note": 0
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "note": 1
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "note": 2
+    }
+  ],
+  "melody": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 3,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 3,
+      "r": 0,
+      "level": 2,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "drop": 2,
+    "curve": 1,
+    "lift": 1,
+    "straight": 2
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "drop",
+      "q": -2,
+      "r": 2,
+      "level": 1,
+      "rot": 3
+    },
+    {
+      "id": "s2",
+      "type": "drop",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s4",
+      "type": "lift",
+      "q": 1,
+      "r": 0,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 2,
+      "r": 0,
+      "level": 2,
+      "rot": 1
+    }
+  ],
+  "par": 5
+}
