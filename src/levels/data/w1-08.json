@@ -4,90 +4,139 @@
   "world": 1,
   "order": 8,
   "name": {
-    "en": "Grand Tour",
-    "sl": "Velika tura"
+    "en": "Meander",
+    "sl": "Meander"
   },
-  "radius": 4,
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "water"
+    }
+  ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
-      "q": -4,
-      "r": 2,
-      "level": 1,
-      "rot": 1
-    },
-    {
-      "id": "f1",
-      "type": "straight",
-      "q": 0,
-      "r": 0,
-      "level": 0,
-      "rot": 0
-    },
-    {
-      "id": "f2",
-      "type": "curve",
-      "q": 2,
-      "r": -2,
+      "q": -3,
+      "r": 1,
       "level": 0,
       "rot": 1
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 4,
-      "r": -2,
+      "q": 3,
+      "r": -1,
       "level": 0,
       "rot": 0
     }
   ],
   "tray": {
     "straight": 3,
-    "curve": 2,
-    "drop": 1
+    "curve": 6
   },
   "solution": [
     {
       "id": "s1",
-      "type": "drop",
-      "q": -3,
-      "r": 2,
+      "type": "curve",
+      "q": -2,
+      "r": 1,
       "level": 0,
-      "rot": 4
+      "rot": 2
     },
     {
       "id": "s2",
-      "type": "curve",
+      "type": "straight",
       "q": -2,
       "r": 2,
       "level": 0,
-      "rot": 4
+      "rot": 2
     },
     {
       "id": "s3",
-      "type": "straight",
-      "q": -1,
-      "r": 1,
+      "type": "curve",
+      "q": -2,
+      "r": 3,
       "level": 0,
-      "rot": 0
+      "rot": 5
     },
     {
       "id": "s4",
       "type": "straight",
+      "q": -1,
+      "r": 3,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "curve",
+      "q": 0,
+      "r": 3,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s6",
+      "type": "straight",
       "q": 1,
-      "r": -1,
+      "r": 2,
       "level": 0,
       "rot": 0
     },
     {
-      "id": "s5",
-      "type": "straight",
-      "q": 3,
-      "r": -2,
+      "id": "s7",
+      "type": "curve",
+      "q": 2,
+      "r": 1,
       "level": 0,
-      "rot": 1
+      "rot": 3
+    },
+    {
+      "id": "s8",
+      "type": "curve",
+      "q": 2,
+      "r": 0,
+      "level": 0,
+      "rot": 0
     }
   ],
-  "par": 5
+  "par": 8
 }

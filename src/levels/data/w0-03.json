@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "w0-03",
+  "world": 0,
+  "order": 3,
+  "name": {
+    "en": "Descent",
+    "sl": "Spust"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "rock",
+      "height": 1
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -2,
+      "r": 2,
+      "level": 1,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 1,
+      "r": -1,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "drop": 1,
+    "straight": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "drop",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "par": 2
+}

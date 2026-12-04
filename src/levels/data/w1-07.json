@@ -4,58 +4,154 @@
   "world": 1,
   "order": 7,
   "name": {
-    "en": "Choose Wisely",
-    "sl": "Pametna izbira"
+    "en": "Watershed",
+    "sl": "Razvodje"
   },
-  "radius": 3,
+  "radius": 4,
+  "terrain": [
+    {
+      "q": -1,
+      "r": -3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "void"
+    }
+  ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
-      "q": -3,
-      "r": 2,
-      "level": 1,
+      "q": -4,
+      "r": 3,
+      "level": 0,
       "rot": 0
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 1,
-      "r": 0,
+      "q": 3,
+      "r": -2,
       "level": 0,
       "rot": 0
     }
   ],
   "tray": {
-    "drop": 1,
-    "curve": 2,
-    "straight": 2
+    "straight": 5,
+    "curve": 4,
+    "lift": 1
   },
   "solution": [
     {
       "id": "s1",
-      "type": "drop",
-      "q": -2,
-      "r": 1,
+      "type": "straight",
+      "q": -3,
+      "r": 2,
       "level": 0,
-      "rot": 3
+      "rot": 0
     },
     {
       "id": "s2",
+      "type": "lift",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s3",
       "type": "curve",
       "q": -1,
       "r": 0,
+      "level": 2,
+      "rot": 3
+    },
+    {
+      "id": "s4",
+      "type": "curve",
+      "q": -1,
+      "r": -1,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 0,
+      "r": -2,
       "level": 0,
       "rot": 1
     },
     {
-      "id": "s3",
+      "id": "s6",
       "type": "straight",
-      "q": 0,
-      "r": 0,
+      "q": 1,
+      "r": -2,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s7",
+      "type": "straight",
+      "q": 2,
+      "r": -2,
       "level": 0,
       "rot": 1
     }
   ],
-  "par": 3
+  "par": 7
 }

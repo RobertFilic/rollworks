@@ -4,15 +4,37 @@
   "world": 1,
   "order": 4,
   "name": {
-    "en": "Zig-Zag",
-    "sl": "Cik-cak"
+    "en": "Detour",
+    "sl": "Obvoz"
   },
   "radius": 3,
+  "terrain": [
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "water"
+    }
+  ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
-      "q": -2,
+      "q": -3,
       "r": 1,
       "level": 0,
       "rot": 1
@@ -20,33 +42,65 @@
     {
       "id": "goal",
       "type": "goal",
-      "q": 0,
-      "r": 2,
+      "q": -2,
+      "r": -1,
       "level": 0,
       "rot": 0
     }
   ],
   "tray": {
-    "curve": 2,
-    "straight": 1
+    "straight": 3,
+    "curve": 5
   },
   "solution": [
     {
       "id": "s1",
-      "type": "curve",
-      "q": -1,
+      "type": "straight",
+      "q": -2,
       "r": 1,
       "level": 0,
-      "rot": 2
+      "rot": 1
     },
     {
       "id": "s2",
       "type": "curve",
       "q": -1,
-      "r": 2,
+      "r": 1,
       "level": 0,
-      "rot": 5
+      "rot": 4
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s4",
+      "type": "straight",
+      "q": 0,
+      "r": -1,
+      "level": 0,
+      "rot": 2
+    },
+    {
+      "id": "s5",
+      "type": "curve",
+      "q": 0,
+      "r": -2,
+      "level": 0,
+      "rot": 2
+    },
+    {
+      "id": "s6",
+      "type": "curve",
+      "q": -1,
+      "r": -2,
+      "level": 0,
+      "rot": 1
     }
   ],
-  "par": 2
+  "par": 6
 }

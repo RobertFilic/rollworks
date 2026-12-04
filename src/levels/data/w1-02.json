@@ -3,16 +3,129 @@
   "id": "w1-02",
   "world": 1,
   "order": 2,
-  "name": { "en": "Round the Bend", "sl": "Za ovinkom" },
+  "name": {
+    "en": "Ridge",
+    "sl": "Greben"
+  },
   "radius": 3,
+  "terrain": [
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "water"
+    }
+  ],
   "fixed": [
-    { "id": "start", "type": "start", "q": 1, "r": -1, "level": 0, "rot": 3 },
-    { "id": "goal", "type": "goal", "q": 0, "r": 2, "level": 0, "rot": 0 }
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 2,
+      "r": -1,
+      "level": 0,
+      "rot": 0
+    }
   ],
-  "tray": { "straight": 2, "curve": 1 },
+  "tray": {
+    "lift": 1,
+    "straight": 3,
+    "curve": 2,
+    "drop": 1
+  },
   "solution": [
-    { "id": "c1", "type": "curve", "q": 0, "r": 0, "level": 0, "rot": 0 },
-    { "id": "s1", "type": "straight", "q": 0, "r": 1, "level": 0, "rot": 2 }
+    {
+      "id": "s1",
+      "type": "lift",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": -1,
+      "r": 0,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s3",
+      "type": "straight",
+      "q": 0,
+      "r": -1,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "straight",
+      "q": 1,
+      "r": -2,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "curve",
+      "q": 2,
+      "r": -2,
+      "level": 0,
+      "rot": 2
+    }
   ],
-  "par": 2
+  "par": 5
 }

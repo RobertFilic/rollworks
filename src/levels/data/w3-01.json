@@ -4,15 +4,22 @@
   "world": 3,
   "order": 1,
   "name": {
-    "en": "First Bell",
-    "sl": "Prvi zvonček"
+    "en": "Two Bells",
+    "sl": "Dva zvonca"
   },
   "radius": 3,
   "terrain": [
     {
-      "q": -1,
-      "r": 1,
-      "kind": "water"
+      "q": 2,
+      "r": -1,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 3,
+      "r": -2,
+      "kind": "rock",
+      "height": 1
     },
     {
       "q": -2,
@@ -20,72 +27,111 @@
       "kind": "water"
     },
     {
-      "q": -1,
+      "q": -3,
       "r": 2,
       "kind": "water"
     },
     {
-      "q": 2,
-      "r": -1,
-      "kind": "rock",
-      "height": 1
-    },
-    {
-      "q": 2,
-      "r": -2,
-      "kind": "rock",
-      "height": 1
+      "q": -3,
+      "r": 3,
+      "kind": "water"
     }
   ],
   "bells": [
     {
       "q": 0,
-      "r": 1,
+      "r": 0,
       "note": 0
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "note": 2
     }
   ],
   "melody": [
-    0
+    0,
+    1
   ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
-      "q": 1,
-      "r": -1,
+      "q": -3,
+      "r": 0,
       "level": 0,
-      "rot": 3
+      "rot": 1
     },
     {
       "id": "goal",
       "type": "goal",
+      "q": 1,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "f1",
+      "type": "curve",
+      "q": -1,
+      "r": 2,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "f2",
+      "type": "curve",
       "q": 0,
       "r": 2,
       "level": 0,
-      "rot": 0
+      "rot": 4
     }
   ],
   "tray": {
-    "straight": 2,
-    "curve": 1
+    "curve": 6,
+    "straight": 1
   },
   "solution": [
     {
       "id": "s1",
       "type": "curve",
-      "q": 0,
+      "q": -2,
       "r": 0,
       "level": 0,
-      "rot": 0
+      "rot": 4
     },
     {
       "id": "s2",
-      "type": "straight",
+      "type": "curve",
+      "q": -1,
+      "r": -1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s3",
+      "type": "curve",
       "q": 0,
-      "r": 1,
+      "r": -1,
       "level": 0,
       "rot": 2
+    },
+    {
+      "id": "s4",
+      "type": "curve",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s5",
+      "type": "curve",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 0
     }
   ],
-  "par": 2
+  "par": 5
 }

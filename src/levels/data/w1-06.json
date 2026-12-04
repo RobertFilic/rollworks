@@ -4,65 +4,149 @@
   "world": 1,
   "order": 6,
   "name": {
-    "en": "Up on the Bridge",
-    "sl": "Na mostu"
+    "en": "Foundation",
+    "sl": "Temelj"
   },
   "radius": 3,
+  "terrain": [
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "rock",
+      "height": 3
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "water"
+    }
+  ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
       "q": -3,
-      "r": 1,
-      "level": 1,
-      "rot": 1
+      "r": 2,
+      "level": 0,
+      "rot": 0
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 0,
-      "r": 1,
-      "level": 1,
+      "q": 3,
+      "r": -1,
+      "level": 0,
       "rot": 0
-    },
-    {
-      "id": "pier1",
-      "type": "straight",
-      "q": -2,
-      "r": 1,
-      "level": 0,
-      "rot": 1
-    },
-    {
-      "id": "pier2",
-      "type": "straight",
-      "q": -1,
-      "r": 1,
-      "level": 0,
-      "rot": 1
     }
   ],
   "tray": {
-    "straight": 2,
-    "curve": 1
+    "lift": 1,
+    "straight": 5,
+    "curve": 3
   },
   "solution": [
     {
       "id": "s1",
-      "type": "straight",
+      "type": "lift",
       "q": -2,
       "r": 1,
-      "level": 1,
-      "rot": 1
+      "level": 0,
+      "rot": 0
     },
     {
       "id": "s2",
       "type": "straight",
       "q": -1,
-      "r": 1,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s3",
+      "type": "straight",
+      "q": -1,
+      "r": 0,
       "level": 1,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "curve",
+      "q": -1,
+      "r": 0,
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 0,
+      "r": 0,
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "s6",
+      "type": "straight",
+      "q": 1,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s7",
+      "type": "curve",
+      "q": 2,
+      "r": -1,
+      "level": 0,
       "rot": 1
     }
   ],
-  "par": 2
+  "par": 7
 }

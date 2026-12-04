@@ -4,24 +4,14 @@
   "world": 2,
   "order": 3,
   "name": {
-    "en": "Mind the Gap",
-    "sl": "Pazi, luknja"
+    "en": "Rebound",
+    "sl": "Odboj"
   },
   "radius": 3,
   "terrain": [
     {
-      "q": 0,
-      "r": -3,
-      "kind": "void"
-    },
-    {
-      "q": 0,
-      "r": -2,
-      "kind": "void"
-    },
-    {
-      "q": 0,
-      "r": -1,
+      "q": -1,
+      "r": 0,
       "kind": "void"
     },
     {
@@ -32,6 +22,11 @@
     {
       "q": 0,
       "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 2,
       "kind": "void"
     },
     {
@@ -40,59 +35,81 @@
       "kind": "void"
     },
     {
+      "q": 1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
       "q": 0,
-      "r": 3,
-      "kind": "void"
-    },
-    {
-      "q": 1,
-      "r": -3,
-      "kind": "void"
-    },
-    {
-      "q": 1,
-      "r": -2,
-      "kind": "void"
-    },
-    {
-      "q": 1,
       "r": -1,
-      "kind": "void"
-    },
-    {
-      "q": 1,
-      "r": 0,
-      "kind": "void"
-    },
-    {
-      "q": 1,
-      "r": 1,
-      "kind": "void"
-    },
-    {
-      "q": 1,
-      "r": 2,
-      "kind": "void"
-    },
-    {
-      "q": -2,
-      "r": 0,
-      "kind": "void"
-    },
-    {
-      "q": -2,
-      "r": 1,
-      "kind": "void"
-    },
-    {
-      "q": -2,
-      "r": 3,
       "kind": "void"
     },
     {
       "q": -3,
-      "r": 3,
+      "r": 1,
       "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "void"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
     }
   ],
   "fixed": [
@@ -101,65 +118,65 @@
       "type": "start",
       "q": -3,
       "r": 0,
-      "level": 0,
-      "rot": 2
-    },
-    {
-      "id": "f1",
-      "type": "catcher",
-      "q": 2,
-      "r": -2,
-      "level": 0,
-      "rot": 0
+      "level": 2,
+      "rot": 1
     },
     {
       "id": "goal",
       "type": "goal",
       "q": 3,
-      "r": -3,
-      "level": 0,
+      "r": 0,
+      "level": 2,
       "rot": 0
     }
   ],
   "tray": {
-    "straight": 2,
-    "curve": 3,
-    "cannon": 1,
-    "drop": 1
+    "curve": 4,
+    "trampoline": 1,
+    "catcher": 1,
+    "straight": 1
   },
   "solution": [
     {
       "id": "s1",
-      "type": "straight",
-      "q": -3,
-      "r": 1,
-      "level": 0,
+      "type": "curve",
+      "q": -2,
+      "r": 0,
+      "level": 2,
       "rot": 2
     },
     {
       "id": "s2",
       "type": "curve",
-      "q": -3,
-      "r": 2,
-      "level": 0,
+      "q": -2,
+      "r": 1,
+      "level": 2,
       "rot": 5
     },
     {
       "id": "s3",
-      "type": "curve",
-      "q": -2,
-      "r": 2,
-      "level": 0,
-      "rot": 4
+      "type": "trampoline",
+      "q": -1,
+      "r": 1,
+      "level": 1,
+      "rot": 1
     },
     {
       "id": "s4",
-      "type": "cannon",
-      "q": -1,
+      "type": "catcher",
+      "q": 1,
       "r": 1,
-      "level": 0,
-      "rot": 0
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "curve",
+      "q": 2,
+      "r": 1,
+      "level": 2,
+      "rot": 4
     }
   ],
-  "par": 4
+  "par": 5
 }

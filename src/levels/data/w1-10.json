@@ -1,0 +1,158 @@
+{
+  "format": 1,
+  "id": "w1-10",
+  "world": 1,
+  "order": 10,
+  "name": {
+    "en": "Archipelago",
+    "sl": "Otočje"
+  },
+  "radius": 4,
+  "terrain": [
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "rock",
+      "height": 1
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -4,
+      "r": 3,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 3,
+      "r": -2,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "straight": 6,
+    "curve": 4
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "straight",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s2",
+      "type": "curve",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s3",
+      "type": "straight",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s4",
+      "type": "straight",
+      "q": 0,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 1,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s6",
+      "type": "curve",
+      "q": 2,
+      "r": 1,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s7",
+      "type": "curve",
+      "q": 3,
+      "r": 0,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s8",
+      "type": "straight",
+      "q": 3,
+      "r": -1,
+      "level": 0,
+      "rot": 2
+    }
+  ],
+  "par": 8
+}
