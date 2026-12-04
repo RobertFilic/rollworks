@@ -5,6 +5,7 @@ import {
   isUnlocked,
   loadSelected,
   marbleById,
+  marbleThreshold,
   newlyUnlocked,
   nextLocked,
   resolveSelected,
@@ -28,15 +29,18 @@ const blocked: StorageLike = {
   },
 };
 
+/** A catalogue-independent star total, like the real one (3 marks per level). */
+const MAX = 90;
+
 describe('marble catalogue', () => {
-  it('has the six marbles with the agreed thresholds', () => {
-    expect(MARBLES.map((m) => [m.id, m.stars])).toEqual([
-      ['cherry', 0], ['glass', 6], ['wood', 12], ['planet', 20], ['jelly', 30], ['gold', 45],
-    ]);
-    expect(DEFAULT_MARBLE).toBe('cherry');
+  it('has the six materials, unlocked at shares of the stars available (0, 10, 25, 40, 60, 80 %)', () => {
+    expect(MARBLES.map((m) => m.id)).toEqual(['glass', 'steel', 'obsidian', 'porcelain', 'brass', 'aurora']);
+    expect(MARBLES.map((m) => m.share)).toEqual([0, 0.1, 0.25, 0.4, 0.6, 0.8]);
+    expect(MARBLES.map((m) => marbleThreshold(m, MAX))).toEqual([0, 9, 23, 36, 54, 72]);
+    expect(DEFAULT_MARBLE).toBe('glass');
   });
 
-  it('every marble has names, a blurb, both looks and a known sound set', () => {
+  it('every marble has names in both languages, a blurb, both looks and a known sound set; no cartoon names left', () => {
     for (const m of MARBLES) {
       expect(m.name.en && m.name.sl, m.id).toBeTruthy();
       expect(m.blurb.en && m.blurb.sl, m.id).toBeTruthy();
@@ -49,30 +53,36 @@ describe('marble catalogue', () => {
       expect(SOUND_SET_IDS).toContain(m.sound);
     }
     expect(new Set(MARBLES.map((m) => m.sound)).size).toBe(MARBLES.length);
-    expect(MARBLES.map((m) => m.name.sl)).toEqual(['Češnja', 'Steklena', 'Lesena', 'Planet', 'Žele', 'Zlata']);
+    expect(MARBLES.map((m) => m.name.en)).toEqual(['Glass', 'Steel', 'Obsidian', 'Porcelain', 'Brass', 'Aurora']);
+    expect(MARBLES.map((m) => m.name.sl)).toEqual(['Steklo', 'Jeklo', 'Obsidian', 'Porcelan', 'Medenina', 'Aurora']);
   });
 
-  it('thresholds rise, and World 1 (8 levels x 3 stars) unlocks glass and wood', () => {
-    for (let i = 1; i < MARBLES.length; i++) expect(MARBLES[i]!.stars).toBeGreaterThan(MARBLES[i - 1]!.stars);
-    const w1Max = LEVELS.filter((l) => l.world === 1).length * 3;
-    expect(w1Max).toBe(24);
-    expect(unlocked(w1Max).map((m) => m.id)).toEqual(['cherry', 'glass', 'wood', 'planet']);
-    expect(unlocked(0).map((m) => m.id)).toEqual(['cherry']);
-    expect(unlocked(11).map((m) => m.id)).toEqual(['cherry', 'glass']);
-    expect(unlocked(45)).toHaveLength(6);
-    expect(isUnlocked(marbleById('wood'), 12)).toBe(true);
-    expect(isUnlocked(marbleById('wood'), 11)).toBe(false);
+  it('thresholds rise whatever the number of levels, and always leave something to earn', () => {
+    for (const max of [9, 30, 90, 150]) {
+      const need = MARBLES.map((m) => marbleThreshold(m, max));
+      for (let i = 1; i < need.length; i++) expect(need[i]!).toBeGreaterThanOrEqual(need[i - 1]!);
+      expect(need[0]).toBe(0);
+      expect(need[need.length - 1]!).toBeLessThanOrEqual(max);
+    }
+    // The real catalogue: the last material needs 80 % of the marks, not all of them.
+    const real = LEVELS.length * 3;
+    expect(marbleThreshold(marbleById('aurora'), real)).toBe(Math.round(real * 0.8));
+    expect(unlocked(0, MAX).map((m) => m.id)).toEqual(['glass']);
+    expect(unlocked(9, MAX).map((m) => m.id)).toEqual(['glass', 'steel']);
+    expect(unlocked(MAX, MAX)).toHaveLength(6);
+    expect(isUnlocked(marbleById('brass'), 54, MAX)).toBe(true);
+    expect(isUnlocked(marbleById('brass'), 53, MAX)).toBe(false);
   });
 
   it('newlyUnlocked lists exactly the thresholds crossed', () => {
-    expect(newlyUnlocked(0, 5)).toEqual([]);
-    expect(newlyUnlocked(5, 6).map((m) => m.id)).toEqual(['glass']);
-    expect(newlyUnlocked(6, 9)).toEqual([]);
-    expect(newlyUnlocked(10, 31).map((m) => m.id)).toEqual(['wood', 'planet', 'jelly']);
-    expect(newlyUnlocked(45, 60)).toEqual([]);
-    expect(newlyUnlocked(7, 7)).toEqual([]);
-    expect(nextLocked(12)?.id).toBe('planet');
-    expect(nextLocked(99)).toBeNull();
+    expect(newlyUnlocked(0, 8, MAX)).toEqual([]);
+    expect(newlyUnlocked(8, 9, MAX).map((m) => m.id)).toEqual(['steel']);
+    expect(newlyUnlocked(9, 12, MAX)).toEqual([]);
+    expect(newlyUnlocked(10, 40, MAX).map((m) => m.id)).toEqual(['obsidian', 'porcelain']);
+    expect(newlyUnlocked(80, 90, MAX)).toEqual([]);
+    expect(newlyUnlocked(7, 7, MAX)).toEqual([]);
+    expect(nextLocked(23, MAX)?.id).toBe('porcelain');
+    expect(nextLocked(90, MAX)).toBeNull();
   });
 });
 
@@ -80,29 +90,30 @@ describe('marble selection', () => {
   it('persists the choice and survives garbage', () => {
     const s = memStore();
     expect(loadSelected(s)).toBeNull();
-    saveSelected('wood', s);
-    expect(loadSelected(s)).toBe('wood');
+    saveSelected('brass', s);
+    expect(loadSelected(s)).toBe('brass');
     s.data['rollworks.marble'] = 'banana';
     expect(loadSelected(s)).toBeNull();
   });
 
   it('works with blocked or missing storage', () => {
-    expect(() => saveSelected('gold', blocked)).not.toThrow();
+    expect(() => saveSelected('brass', blocked)).not.toThrow();
     expect(loadSelected(blocked)).toBeNull();
     expect(loadSelected(null)).toBeNull();
-    expect(() => saveSelected('gold', null)).not.toThrow();
+    expect(() => saveSelected('brass', null)).not.toThrow();
   });
 
-  it('falls back to the cherry for a marble that is not owned', () => {
-    expect(resolveSelected('gold', 10)).toBe('cherry');
-    expect(resolveSelected('glass', 10)).toBe('glass');
-    expect(resolveSelected(null, 99)).toBe('cherry');
-    expect(resolveSelected('nope', 99)).toBe('cherry');
+  it('falls back to the glass for a marble that is not owned (or an old cartoon id)', () => {
+    expect(resolveSelected('brass', 10, MAX)).toBe('glass');
+    expect(resolveSelected('steel', 10, MAX)).toBe('steel');
+    expect(resolveSelected(null, 99, MAX)).toBe('glass');
+    expect(resolveSelected('cherry', 99, MAX)).toBe('glass');
+    expect(resolveSelected('nope', 99, MAX)).toBe('glass');
   });
 });
 
 describe('marble skins', () => {
-  it('every marble builds at every tier with no more parts than the cherry (marble, one extra, outline)', async () => {
+  it('every marble builds at every tier with no more parts than the glass (marble, one extra, outline)', async () => {
     const { buildSkin } = await import('../src/render/marbleSkins');
     for (const m of MARBLES) {
       for (const q of ['low', 'medium', 'high'] as const) {

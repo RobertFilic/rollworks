@@ -40,12 +40,13 @@ import { BellsView, type BellPlacement } from './bells';
 import { MachineRig, type MachinePulse } from './machines';
 import { Particles } from './particles';
 import { MotionTrail } from './motionTrail';
+import { SolveRipple } from './ripple';
 import { aimFor, type Aim } from '../build/aimPreview';
 import { BoardMesh, rockTop, TILE_TOP } from './boardMesh';
 import { type BoardView, NextBoardMesh } from './boardNext';
 import { Island } from './island';
 import { buildScenery } from './scenery';
-import { MOODS, paletteMood, type WorldMood } from './mood';
+import { MOODS, type WorldMood } from './mood';
 import { PostChain } from './post';
 import { Sky } from './sky';
 import { MarbleView } from './marbleView';
@@ -115,7 +116,7 @@ export class GameScene {
   private scenery: ReturnType<typeof buildScenery> | null = null;
   private sky: Sky | null = null;
   private post: PostChain | null = null;
-  private mood: WorldMood = 'meadow';
+  private mood: WorldMood = 'fog';
   private boardRadius: number;
   private terrain: readonly TerrainTile[] = [];
   private readonly pieces = new Group();
@@ -129,6 +130,8 @@ export class GameScene {
   readonly particles = new Particles();
   /** Streak behind the marble in slow motion ('next' look). */
   readonly motionTrail = new MotionTrail();
+  /** The wave of light across the tiles when a level is solved ('next' look). */
+  private readonly ripple = new SolveRipple();
   /** Melody bells (World 3). Empty unless setBells was called for this board. */
   private readonly bellsView = new BellsView();
   private vignette = 0;
@@ -146,6 +149,7 @@ export class GameScene {
   };
   private readonly ghosts = new Map<string, PieceView>();
   private activeGhost: PieceView | null = null;
+  private hintGhost: PieceView | null = null;
   private readonly activeRing: Mesh;
   private readonly activeRingGeo: ShapeGeometry;
   private readonly activeRingMat: MeshBasicMaterial;
@@ -199,7 +203,7 @@ export class GameScene {
     this.marble.group.name = 'marble';
     this.particles.points.name = 'particles';
     this.aim.group.name = 'aim';
-    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh, this.bellsView.group);
+    this.scene.add(this.boardMesh.group, this.pieces, this.marble.group, this.particles.points, this.aim.group, this.motionTrail.mesh, this.bellsView.group, this.ripple.mesh);
 
     // Soft glowing outline marking the active piece (shared geometry + material).
     const outer = new Shape();
@@ -258,7 +262,7 @@ export class GameScene {
     this.applyQuality();
   }
 
-  /** Pick the atmosphere: 'meadow' (world 1, free build), 'valley' (world 2) or 'music' (world 3). Visible in 'next' only. */
+  /** Pick the atmosphere: 'fog' (intro, ground, free build), 'dusk' (flight) or 'night' (resonance). Visible in 'next' only. */
   setMood(m: WorldMood): void {
     if (m === this.mood) return;
     this.mood = m;
@@ -282,17 +286,14 @@ export class GameScene {
       if (!this.sky) {
         this.sky = new Sky();
         this.sky.skyMesh.name = 'sky';
-        this.sky.clouds.name = 'clouds';
-        this.scene.add(this.sky.skyMesh, this.sky.clouds, this.sky.notes);
+        this.scene.add(this.sky.skyMesh, this.sky.motes);
       }
       this.sky.skyMesh.visible = true;
-      this.sky.clouds.visible = true;
       this.applyMood();
     } else {
       if (this.sky) {
         this.sky.skyMesh.visible = false;
-        this.sky.clouds.visible = false;
-        this.sky.notes.visible = false;
+        this.sky.motes.visible = false;
       }
       this.disposeIsland();
       this.scene.fog = null;
@@ -326,6 +327,7 @@ export class GameScene {
     for (const g of this.ghosts.values()) this.scene.remove(g.group);
     this.ghosts.clear();
     this.activeGhost = null;
+    this.hintGhost = null;
     this.quiet = true;
     this.syncPieces(this.lastAll);
   }
@@ -333,7 +335,8 @@ export class GameScene {
   private applyMood(): void {
     const m = MOODS[this.mood];
     this.sky?.setMood(m);
-    this.scene.fog = new Fog(new Color(m.fog), 72, 130);
+    this.ripple.setColor(new Color(m.accent).lerp(new Color(0xffffff), 0.1).getHex());
+    this.scene.fog = new Fog(new Color(m.fog), 62, 130);
     this.scene.environmentIntensity = m.envIntensity;
     this.hemi.color.setHex(m.hemiSky);
     this.hemi.groundColor.setHex(m.hemiGround);
@@ -356,7 +359,7 @@ export class GameScene {
     this.scenery = buildScenery({
       radius: this.boardRadius,
       terrain: this.terrain,
-      mood: paletteMood(this.mood), // the scenery has no music palette; the meadow's fits
+      mood: this.mood,
       quality: this.quality,
       seed: `${this.boardRadius}|${JSON.stringify(this.terrain)}`,
     });
@@ -453,8 +456,7 @@ export class GameScene {
   private rebuildBoard(): void {
     this.scene.remove(this.boardMesh.group);
     this.boardMesh.dispose();
-    // The music dusk's warm light also greys the pale blue tile: it uses the Valley's bluer one.
-    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood === 'music' ? 'valley' : paletteMood(this.mood), this.quality) : new BoardMesh(this.boardRadius, this.terrain);
+    this.boardMesh = this.next ? new NextBoardMesh(this.boardRadius, this.terrain, this.mood, this.quality) : new BoardMesh(this.boardRadius, this.terrain);
     this.boardMesh.group.name = 'board';
     this.scene.add(this.boardMesh.group);
     for (const e of this.entries.values()) if (e.goalHex) this.boardMesh.setTileHidden(e.goalHex, true);
@@ -466,6 +468,7 @@ export class GameScene {
     this.renderer.setSize(w, h, false);
     const insets = this.getInsets();
     this.iso.resize(w, h, insets);
+    this.sky?.setAspect(w / h);
     if (this.post) {
       this.post.setSize(w, h, this.renderer.getPixelRatio());
       const freeH = Math.max(h - insets.top - insets.bottom, 1);
@@ -554,6 +557,16 @@ export class GameScene {
     return this.rockHeights.get(hexKey(h)) ?? 0;
   }
 
+  /** The solve moment: a wave of light runs across the tiles from a ground point (the goal). */
+  solveRipple(x: number, z: number): void {
+    if (!this.next) return;
+    this.ripple.start(x, TILE_TOP + 0.03, z, (this.boardRadius + 1.4) * Math.sqrt(3) * 1.15);
+  }
+
+  clearRipple(): void {
+    this.ripple.clear();
+  }
+
   /** World y of the ground surface of a hex (tile top, or a hill's top). */
   groundY(h: Hex): number {
     const r = this.rockHeights.get(hexKey(h));
@@ -594,6 +607,7 @@ export class GameScene {
     }
     this.boardMesh.update(this.timeS);
     this.bellsView.update(dtS * fxScale);
+    this.ripple.update(dtS);
     const next = this.next;
     const calm = reducedMotion();
     const list = this.list;
@@ -848,6 +862,25 @@ export class GameScene {
     this.activeGhost = view;
   }
 
+  /** The Hint: one solution piece shown as a translucent placement, apart from the cursor's ghost. null hides it. */
+  setHintGhost(p: Placement | null, all: readonly Placement[]): void {
+    if (this.hintGhost) this.hintGhost.group.visible = false;
+    this.hintGhost = null;
+    if (!p) return;
+    const key = `hint|${p.type}`;
+    let view = this.ghosts.get(key);
+    if (!view) {
+      view = this.factory.create(p.type, 'ghost');
+      this.ghosts.set(key, view);
+      view.group.name = 'hint-ghost';
+      this.scene.add(view.group);
+    }
+    this.place(view.group, p);
+    view.setSupport(supportLength(p, all, this.groundOf(p)));
+    view.group.visible = true;
+    this.hintGhost = view;
+  }
+
   /** Highlight the hovered hex on the ground. */
   setHighlight(h: Hex | null, bad = false): void {
     this.boardMesh.setHighlight(h, h ? this.groundY(h) + 0.005 : 0, bad);
@@ -875,6 +908,7 @@ export class GameScene {
     this.marble.dispose();
     this.particles.dispose();
     this.motionTrail.dispose();
+    this.ripple.dispose();
     this.vignetteEl?.remove();
     this.aim.dispose();
     this.bellsView.dispose();

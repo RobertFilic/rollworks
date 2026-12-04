@@ -18,12 +18,15 @@ import { initLang, type StringKey } from './ui/i18n';
 import { HomeScreen } from './ui/home';
 import { recordStars, totalStars } from './ui/progress';
 import { UnlockCard } from './ui/unlockCard';
+import { SettingsSheet, type QualityChoice } from './ui/settingsSheet';
 import { TutorialController } from './ui/tutorial';
 import { loadSelected, marbleById, newlyUnlocked, resolveSelected, saveSelected, type MarbleDef, type MarbleId } from './marbles/catalogue';
 import { formatHash, parseHash, parseParams, sameRoute, settingsSuffix, type Route } from './ui/route';
 import {
   loadLook,
+  loadPinnedQuality,
   loadQuality,
+  savePinnedQuality,
   resolveLook,
   resolveQuality,
   saveLook,
@@ -51,16 +54,6 @@ const MISS_KEYS: Record<MissReason, StringKey> = {
   melody: 'missMelody',
 };
 
-/** A picture next to each miss message, for kids who can't read it. */
-const MISS_ICONS: Partial<Record<MissReason, string>> = {
-  splash: '💧',
-  'hit-wall': '🧱',
-  melody: '🔔',
-  'fell-off': '⬇️',
-  'out-of-bounds': '⬇️',
-  'rolled-back': '↩️',
-};
-
 const TIER_RANK: Record<Quality, number> = { low: 0, medium: 1, high: 2 };
 
 function boot(): void {
@@ -82,7 +75,7 @@ function boot(): void {
   let route: Route | null = null;
   /** Frame-time countdowns (ms) so they follow the animation, not the wall clock. */
   let winDelay = -1;
-  let winInfo: { stars: number; hasNext: boolean } | null = null;
+  let winInfo: { stars: number; hasNext: boolean; used: number; par: number; hintUsed: boolean } | null = null;
   /** A marble earned by this win: its card shows a moment after the win card. */
   let pendingUnlock: MarbleDef | null = null;
   let unlockDelay = -1;
@@ -126,10 +119,13 @@ function boot(): void {
       go(next ? { kind: 'level', id: next.id } : { kind: 'home' });
     },
     onRetry: () => stop(),
+    onSettings: () => settings.show(),
   });
 
   const levelIds = LEVELS.map((l) => l.id);
-  let marbleId: MarbleId = resolveSelected(loadSelected(), totalStars(levelIds));
+  /** Marks available in all levels: the unlock thresholds are shares of this. */
+  const maxStars = LEVELS.length * 3;
+  let marbleId: MarbleId = resolveSelected(loadSelected(), totalStars(levelIds), maxStars);
   /** Wear a marble: its look on the board and its instrument for the tune. */
   function useMarble(id: MarbleId): void {
     marbleId = id;
@@ -146,17 +142,45 @@ function boot(): void {
     },
     onLevel: (id) => go({ kind: 'level', id }),
     onFree: () => go({ kind: 'free' }),
-    isNewLook: () => look === 'next',
-    onNewLook: (on) => {
-      look = on ? 'next' : 'classic';
+    onSettings: () => settings.show(),
+  });
+
+  /** The look and the quality tier, chosen in the settings sheet. */
+  const settings = new SettingsSheet(root, {
+    look: () => look,
+    setLook: (l) => {
+      look = l;
       saveLook(look);
-      // A look in the hash would override the toggle on the next navigation: keep it in step.
+      // A look in the hash would override the choice on the next navigation: keep it in step.
       if (parseParams(location.hash).look !== null) {
         try {
           history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/([#&])look=[^&]*/, `$1look=${look}`));
         } catch {
           /* ignore */
         }
+      }
+      applySettings();
+    },
+    quality: (): QualityChoice => asQuality(loadPinnedQuality()) ?? 'auto',
+    setQuality: (q) => {
+      savePinnedQuality(q);
+      adaptDrops = 0;
+      if (q === 'auto') {
+        // Forget what was measured before and measure again (phones start at medium).
+        qualityKnown = false;
+        sampler = new TierSampler();
+        const start = phoneDefault(deviceInfo());
+        if (start) {
+          quality = start;
+          qualityKnown = true;
+          sampler = null;
+        }
+        adaptive = qualityKnown ? new AdaptiveTier(quality) : null;
+      } else {
+        quality = q;
+        qualityKnown = true;
+        sampler = null;
+        adaptive = null;
       }
       applySettings();
     },
@@ -225,7 +249,9 @@ function boot(): void {
     const hashQ = asQuality(params.quality);
     if (hashQ) saveQuality(hashQ);
     // hash > remembered (incl. earlier auto-drops) > phone default > measure (desktops and tablets).
-    let q = resolveQuality(params.quality, loadQuality()) ?? phoneDefault(deviceInfo());
+    // A tier pinned in the settings sheet beats a measured one.
+    const pinned = asQuality(loadPinnedQuality());
+    let q = resolveQuality(params.quality, pinned ?? loadQuality()) ?? phoneDefault(deviceInfo());
     // Never go back up within a session, even if storage is blocked and forgot the drop.
     if (q && adaptDrops > 0 && !asQuality(params.quality) && TIER_RANK[q] > TIER_RANK[quality]) q = quality;
     if (q) {
@@ -236,7 +262,7 @@ function boot(): void {
       sampler = new TierSampler();
     }
     // A pinned #quality= disables adaptation; otherwise it starts from the current tier.
-    adaptive = qualityKnown && !asQuality(params.quality) ? new AdaptiveTier(quality) : null;
+    adaptive = qualityKnown && !asQuality(params.quality) && !pinned ? new AdaptiveTier(quality) : null;
     applySettings();
   }
   let goalPos = { x: 0, y: 0, z: 0 };
@@ -289,7 +315,7 @@ function boot(): void {
     gs.setActive(null);
     ui.setPhase('building');
     gs.setAimVisible(true);
-    ui.setLevel(lv ? { order: lv.order, name: lv.name } : null);
+    ui.setLevel(lv ? { order: lv.order, name: lv.name, world: lv.world } : null);
     tutorial.openLevel(lv);
     ui.setTool(state.tool);
     ui.setTray(state);
@@ -415,16 +441,20 @@ function boot(): void {
       if (level) {
         const lv = level;
         tutorial.onWin();
-        const stars = starsFor(lv, true, state.placedCount());
+        const used = state.placedCount();
+        const hintUsed = tutorial.hintUsed;
+        // The hint caps a level at two marks (starsFor applies it too once it takes the 4th argument).
+        const base = (starsFor as (l: LevelFile, reached: boolean, used: number, hint?: boolean) => 0 | 1 | 2 | 3)(lv, true, used, hintUsed);
+        const stars = hintUsed ? Math.min(2, base) : base;
         const before = totalStars(levelIds);
         recordStars(lv.id, stars);
         // Crossing a threshold unlocks a marble (the best one if several at once).
-        const won = newlyUnlocked(before, totalStars(levelIds));
+        const won = newlyUnlocked(before, totalStars(levelIds), maxStars);
         pendingUnlock = won.length > 0 ? won[won.length - 1]! : null;
         const hasNext = LEVELS.findIndex((l) => l.id === lv.id) < LEVELS.length - 1;
         // Let the confetti (and the camera orbit) be seen before the card covers the board.
         const orbiting = look === 'next' && runCam.mode === 'orbit';
-        winInfo = { stars, hasNext };
+        winInfo = { stars, hasNext, used, par: lv.par, hintUsed };
         winDelay = orbiting ? ORBIT_MS + 150 : 900;
       } else {
         ui.showMessage('win', 'win');
@@ -434,7 +464,7 @@ function boot(): void {
       // Let the camera settle back so the whole board and the ghost trail are in view.
       releaseDelay = 700;
       const reason = pb.missReason;
-      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss', reason ? MISS_ICONS[reason] : undefined);
+      ui.showMessage('miss', reason ? MISS_KEYS[reason] : 'miss');
       if (level) tutorial.onMiss();
     }
   }
@@ -505,8 +535,7 @@ function boot(): void {
       if (winDelay < 0 && winInfo) {
         const info = winInfo;
         winInfo = null;
-        const flyFrom = look === 'next' && !reducedMotion() ? { ...gs.worldToScreen(goalPos.x, goalPos.y + 0.3, goalPos.z) } : undefined;
-        ui.showWin({ ...info, flyFrom });
+        ui.showWin(info);
         sound.win(info.stars);
         if (pendingUnlock) unlockDelay = 1500 + info.stars * 280;
       }

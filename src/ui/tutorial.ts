@@ -1,24 +1,22 @@
 /**
- * The ghost hand: a cartoon pointer that shows a child what to do without any reading.
- * It follows the step machine in tutorialLogic.ts, points at real buttons and at tiles
- * (projected from the 3D scene every frame), and never takes a tap (pointer-events: none).
- * Also owns the "?" replay button, the 💡 help button that appears after repeated misses,
- * and the one-tile hint.
+ * The introduction guide: a subtle pulsing highlight that shows what to do without any reading.
+ * It follows the step machine in tutorialLogic.ts, rings real buttons and tiles (projected from the
+ * 3D scene every frame), and never takes a tap (pointer-events: none). It only runs on chapter-0
+ * levels. Also owns the "?" replay button and the Hint button, which appears after the first miss and
+ * reveals ONE solution piece as a translucent placement (using it caps the level at two marks).
  */
-import type { LevelFile, TrayPieceType } from '../core/types';
+import type { LevelFile } from '../core/types';
 import type { BuildState } from '../build/buildState';
 import type { GameScene } from '../render/scene';
-import { PIECE_COLORS, cssColor } from '../render/palette';
 import { ICONS } from './icons';
 import { onLangChange, t } from './i18n';
-import { ICON_OFFSET_DEG, type GameUI, type UiPhase } from './ui';
+import type { GameUI, UiPhase } from './ui';
 import {
   isCorrect,
   markTutorialSeen,
   MissTracker,
   pickHint,
   planFor,
-  rotMatches,
   tutorialSeen,
   TutorialMachine,
   type Hint,
@@ -35,19 +33,6 @@ export interface TutorialHost {
   stopRun(): void;
 }
 
-/** A pointing hand, fingertip at the top (viewBox x 36.5, y 5). */
-const HAND_SVG = `<svg viewBox="0 0 84 100" aria-hidden="true">
-<g stroke="#2b2d52" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
-<rect x="14" y="40" width="54" height="50" rx="20" fill="#fff"/>
-<rect x="29" y="5" width="15" height="52" rx="7.5" fill="#fff"/>
-<rect x="46" y="34" width="17" height="24" rx="8.5" fill="#fff"/>
-<rect x="55" y="40" width="15" height="22" rx="7.5" fill="#fff"/>
-<path d="M18 52 Q4 50 6 62 Q10 74 24 76" fill="#fff"/>
-<rect x="20" y="86" width="42" height="12" rx="5" fill="#ff6b81"/>
-</g>
-<path d="M31 14 V30" stroke="#ffd7dd" stroke-width="4" stroke-linecap="round" opacity=".9"/>
-</svg>`;
-
 function div(cls: string): HTMLDivElement {
   const d = document.createElement('div');
   d.className = cls;
@@ -62,91 +47,95 @@ interface Anchor {
   ry: number;
   /** Button-shaped ring (rounded rectangle) instead of a tile ellipse. */
   box: boolean;
-  /** Hand comes from above, pointing down (for targets low on the screen). */
-  flip: boolean;
 }
 
 export class TutorialController {
   private readonly layer = div('tut');
   private readonly ring = div('tut-ring');
-  private readonly hand = div('tut-hand');
-  private readonly flipEl = div('tut-flip');
-  private readonly bubble = div('tut-bubble');
   private readonly skipBtn = document.createElement('button');
   private readonly helpBtn = document.createElement('button');
-  private readonly bulbBtn = document.createElement('button');
+  private readonly hintBtn = document.createElement('button');
   private machine: TutorialMachine | null = null;
   private lastStep: TutorialStep = { kind: 'done' };
   private hint: Hint | null = null;
+  private hinted = false;
   private readonly misses = new MissTracker();
   private pulsed: HTMLElement | null = null;
   private levelId: string | null = null;
   private shown = false;
-  private cache = { hand: '', ring: '', bubble: '', flip: false, bubbleKey: '', rot: NaN };
+  private hintWasShown = false;
+  private cache = { ring: '', ringW: '' };
 
   constructor(
     root: HTMLElement,
     private readonly host: TutorialHost,
   ) {
     const { ui } = host;
-    this.hand.append(this.flipEl);
-    this.flipEl.innerHTML = `<div class="tut-hand-img">${HAND_SVG}</div><div class="tut-ripple"></div><div class="tut-ripple tut-ripple2"></div>`;
-    this.layer.append(this.ring, this.hand, this.bubble);
+    this.layer.append(this.ring);
     this.layer.hidden = true;
 
     this.skipBtn.type = 'button';
     this.skipBtn.className = 'ui-btn tut-skip';
-    this.skipBtn.textContent = '✕';
+    this.skipBtn.innerHTML = `<span class="ui-icon">${ICONS.close}</span>`;
     this.skipBtn.dataset.sfx = 'none';
     this.skipBtn.hidden = true;
     this.skipBtn.addEventListener('click', () => this.skip());
 
-    const rowBreak = div('ui-rowbreak');
     this.helpBtn.type = 'button';
-    this.helpBtn.className = 'ui-btn ui-tool ui-help';
+    this.helpBtn.className = 'ui-btn ui-tool ui-round ui-help';
     this.helpBtn.textContent = '?';
     this.helpBtn.hidden = true;
     this.helpBtn.addEventListener('click', () => this.replay());
-    this.bulbBtn.type = 'button';
-    this.bulbBtn.className = 'ui-btn ui-tool ui-bulb';
-    this.bulbBtn.textContent = '💡';
-    this.bulbBtn.hidden = true;
-    this.bulbBtn.addEventListener('click', () => this.showHint());
-    ui.top.append(rowBreak, this.bulbBtn, this.helpBtn);
+    ui.top.querySelector('.ui-top-right')?.prepend(this.helpBtn);
+
+    this.hintBtn.type = 'button';
+    this.hintBtn.className = 'ui-btn ui-hintbtn';
+    this.hintBtn.innerHTML = `<span class="ui-icon">${ICONS.hint}</span><span class="ui-hint-label"></span>`;
+    this.hintBtn.hidden = true;
+    this.hintBtn.addEventListener('click', () => this.showHint());
+    ui.actions.append(this.hintBtn);
     root.append(this.layer, this.skipBtn);
 
     const labels = (): void => {
       this.helpBtn.setAttribute('aria-label', t('tutReplay'));
-      this.bulbBtn.setAttribute('aria-label', t('tutHint'));
+      this.hintBtn.setAttribute('aria-label', t('hintAria'));
+      this.hintBtn.querySelector('.ui-hint-label')!.textContent = t('hint');
       this.skipBtn.setAttribute('aria-label', t('tutSkip'));
     };
     onLangChange(labels);
     labels();
   }
 
-  /** A level (or Free build = null) was opened: reset help, and start the tutorial the first time. */
+  /** True once the Hint was used on the open level: the level is capped at two marks. */
+  get hintUsed(): boolean {
+    return this.hinted;
+  }
+
+  /** A level (or the sandbox = null) was opened: reset help, and start the guide the first time. */
   openLevel(level: LevelFile | null): void {
     this.levelId = level?.id ?? null;
     this.misses.reset();
     this.hint = null;
+    this.hinted = false;
     this.machine = null;
     this.lastStep = { kind: 'done' };
+    this.host.gs.setHintGhost(null, []);
     this.clearPulse();
     this.hideLayer();
     if (!level) return;
-    if (planFor(level.id, level.solution) && !tutorialSeen(level.id)) this.start(level);
+    if (planFor(level) && !tutorialSeen(level.id)) this.start(level);
   }
 
   private start(level: LevelFile): void {
-    const plan = planFor(level.id, level.solution);
+    const plan = planFor(level);
     this.machine = plan ? new TutorialMachine(plan) : null;
     this.hint = null;
   }
 
-  /** "?" button: show the walkthrough again. */
+  /** "?" button: show the guide again. */
   replay(): void {
     const level = this.host.level();
-    if (!level || !planFor(level.id, level.solution)) return;
+    if (!level || !planFor(level)) return;
     if (this.host.phase() !== 'building') this.host.stopRun();
     this.start(level);
   }
@@ -159,10 +148,11 @@ export class TutorialController {
     this.hideLayer();
   }
 
-  /** Play was pressed. */
+  /** Run was pressed. */
   onPlay(): void {
     this.hint = null;
-    // Pressing Play early (before the hand got to it) doesn't end the lesson.
+    this.host.gs.setHintGhost(null, []);
+    // Pressing Run early (before the guide got to it) doesn't end the lesson.
     if (this.machine && this.lastStep.kind === 'play') {
       if (this.levelId) markTutorialSeen(this.levelId);
       this.machine = null;
@@ -178,6 +168,7 @@ export class TutorialController {
   onWin(): void {
     this.misses.reset();
     this.hint = null;
+    this.host.gs.setHintGhost(null, []);
   }
 
   private showHint(): void {
@@ -186,10 +177,11 @@ export class TutorialController {
     if (this.host.phase() !== 'building') this.host.stopRun();
     const hint = pickHint(level.solution, this.host.state().placed);
     if (!hint) return;
-    // The lesson (if any) gives way to the hint: one thing at a time.
+    // The guide (if any) gives way to the hint: one thing at a time.
     this.machine = null;
     this.hint = hint;
-    this.cache.bubbleKey = '';
+    this.hinted = true;
+    this.hintWasShown = false;
   }
 
   /** Every frame, after the camera and floating button have moved. */
@@ -224,6 +216,7 @@ export class TutorialController {
     if (this.hint) {
       if (isCorrect(this.hint.target, state.placed)) {
         this.hint = null;
+        this.host.gs.setHintGhost(null, state.all);
         this.hideLayer();
         return;
       }
@@ -234,28 +227,31 @@ export class TutorialController {
   }
 
   private syncButtons(level: LevelFile | null, phase: UiPhase): void {
-    const hasLesson = !!level && !!planFor(level.id, level.solution);
-    const bulb = !!level && this.misses.needsHelp && phase !== 'running';
-    this.helpBtn.hidden = !hasLesson;
-    this.bulbBtn.hidden = !bulb;
-    document.body.dataset.row2 = hasLesson || bulb ? '1' : '';
+    const lesson = !!level && !!planFor(level);
+    const canHint = !!level && this.misses.needsHelp && phase !== 'running';
+    this.helpBtn.hidden = !lesson;
+    if (this.hintBtn.hidden && canHint) {
+      this.hintBtn.classList.remove('appear');
+      void this.hintBtn.offsetWidth;
+      this.hintBtn.classList.add('appear');
+    }
+    this.hintBtn.hidden = !canHint;
     this.skipBtn.hidden = !(this.machine && phase === 'building');
     this.skipBtn.style.bottom = `${this.host.ui.insets().bottom + 10}px`;
   }
 
   // ---- drawing ----
 
-  private rectAnchor(el: HTMLElement | undefined, flip?: boolean): Anchor | null {
+  private rectAnchor(el: HTMLElement | undefined): Anchor | null {
     if (!el || el.hidden) return null;
     const r = el.getBoundingClientRect();
     if (r.width === 0) return null;
-    const y = r.top + r.height / 2;
-    return { x: r.left + r.width / 2, y, rx: r.width / 2 + 6, ry: r.height / 2 + 6, box: true, flip: flip ?? y > window.innerHeight * 0.6 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, rx: r.width / 2 + 5, ry: r.height / 2 + 5, box: true };
   }
 
-  private tileAnchor(q: number, r: number, level: number, flip: boolean): Anchor {
+  private tileAnchor(q: number, r: number, level: number): Anchor {
     const b = this.host.gs.screenBoxOfHex(q, r, level);
-    return { x: b.x, y: b.y, rx: b.rx * 0.92, ry: b.ry * 0.92, box: false, flip };
+    return { x: b.x, y: b.y, rx: b.rx * 0.92, ry: b.ry * 0.92, box: false };
   }
 
   private showStep(step: TutorialStep): void {
@@ -268,12 +264,12 @@ export class TutorialController {
         a = this.rectAnchor(pulse ?? undefined);
         break;
       case 'place':
-        a = this.tileAnchor(step.target.q, step.target.r, step.target.level, false);
+        a = this.tileAnchor(step.target.q, step.target.r, step.target.level);
         break;
       case 'turn': {
         const float = step.active && !ui.floatEl.hidden ? ui.floatEl : null;
         pulse = float;
-        a = float ? this.rectAnchor(float, true) : this.tileAnchor(step.target.q, step.target.r, step.target.level, false);
+        a = float ? this.rectAnchor(float) : this.tileAnchor(step.target.q, step.target.r, step.target.level);
         break;
       }
       case 'reset':
@@ -293,18 +289,17 @@ export class TutorialController {
       return;
     }
     this.draw(a);
-    this.setBubble(null);
   }
 
+  /** The hint: the piece itself, translucent, in the place and turn it belongs, with the tile ringed. */
   private showHintTarget(hint: Hint, state: BuildState): void {
     const t0 = hint.target;
-    const a = this.tileAnchor(t0.q, t0.r, t0.level, false);
+    if (!this.hintWasShown) {
+      this.hintWasShown = true;
+      this.host.gs.setHintGhost(t0, state.all);
+    }
     this.setPulse(null);
-    this.draw(a);
-    // The piece itself, drawn the way it should sit, plus a turn symbol when it only needs turning.
-    const placed = state.placed.find((p) => p.type === t0.type && p.q === t0.q && p.r === t0.r);
-    const needsTurn = !!placed && !rotMatches(t0.type, placed.rot, t0.rot);
-    this.setBubble({ x: a.x, y: a.y - a.ry - 44 }, t0.type as TrayPieceType, t0.rot, needsTurn);
+    this.draw(this.tileAnchor(t0.q, t0.r, t0.level));
   }
 
   private draw(a: Anchor): void {
@@ -316,55 +311,22 @@ export class TutorialController {
     const h = Math.max(a.ry * 2, 44);
     this.ring.classList.toggle('box', a.box);
     const ringKey = `translate(${(a.x - w / 2).toFixed(1)}px, ${(a.y - h / 2).toFixed(1)}px)`;
-    if (c.ring !== ringKey || this.ring.style.width !== `${w.toFixed(1)}px`) {
+    const sizeKey = `${w.toFixed(1)}x${h.toFixed(1)}`;
+    if (c.ring !== ringKey || c.ringW !== sizeKey) {
       c.ring = ringKey;
+      c.ringW = sizeKey;
       this.ring.style.width = `${w.toFixed(1)}px`;
       this.ring.style.height = `${h.toFixed(1)}px`;
       this.ring.style.transform = ringKey;
-    }
-    const x = Math.min(Math.max(a.x, 12), window.innerWidth - 12);
-    const handKey = `translate(${x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
-    if (c.hand !== handKey) {
-      c.hand = handKey;
-      this.hand.style.transform = handKey;
-    }
-    if (c.flip !== a.flip) {
-      c.flip = a.flip;
-      this.flipEl.classList.toggle('flip', a.flip);
-    }
-  }
-
-  private setBubble(at: { x: number; y: number } | null, type?: TrayPieceType, rot = 0, turn = false): void {
-    if (!at || !type) {
-      this.bubble.hidden = true;
-      this.cache.bubble = '';
-      return;
-    }
-    this.bubble.hidden = false;
-    const key = `${type}|${turn}`;
-    if (this.cache.bubbleKey !== key) {
-      this.cache.bubbleKey = key;
-      this.cache.rot = NaN;
-      this.bubble.style.setProperty('--piece', cssColor(PIECE_COLORS[type]));
-      this.bubble.innerHTML = `<span class="tut-b-piece"><span class="ui-icon">${ICONS[type]}</span></span>${turn ? `<span class="tut-b-turn">${ICONS.turnPiece}</span>` : ''}`;
-    }
-    const deg = (rot + this.host.gs.iso.step) * 60 + ICON_OFFSET_DEG[type];
-    if (this.cache.rot !== deg) {
-      this.cache.rot = deg;
-      this.bubble.querySelector<HTMLElement>('.ui-icon')!.style.transform = `rotate(${deg}deg)`;
-    }
-    const ins = this.host.ui.insets();
-    const x = Math.min(Math.max(at.x, 50), window.innerWidth - 50);
-    const y = Math.max(at.y, ins.top + 40);
-    const k = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    if (this.cache.bubble !== k) {
-      this.cache.bubble = k;
-      this.bubble.style.transform = k;
     }
   }
 
   private hideLayer(): void {
     this.setPulse(null);
+    if (this.hint === null && this.hintWasShown) {
+      this.hintWasShown = false;
+      this.host.gs.setHintGhost(null, []);
+    }
     if (!this.shown) return;
     this.shown = false;
     this.layer.hidden = true;

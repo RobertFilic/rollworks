@@ -1,6 +1,6 @@
 /**
- * Piece meshes for the 'next' look: soft-edged plates, rounded troughs, toy-plastic materials and
- * redesigned machines (cannon, lift, catcher, trampoline, start tower, goal cup).
+ * Piece meshes for the 'next' look: crisp plates, rounded troughs, satin ceramic materials and
+ * restrained machines (cannon, lift, catcher, trampoline, start tower, goal cup).
  *
  * Same local frame and the same PathDef-following troughs as the classic builder, so the marble
  * rides exactly where the simulation says. Geometry and materials are cached per type for the
@@ -83,7 +83,7 @@ export class NextPieces {
     };
     const mat: MatFn = (finish, color, opts) => this.material(finish, color, variant, opts);
     const body = PIECE_COLORS[type];
-    const troughColor = lighten(body, 0.3);
+    const troughColor = lighten(body, 0.42);
     const plateMat = mat('toy', body, { front: true });
     const troughMat = mat('toy', troughColor, { vc: true, front: true });
     const def = pieceDef(type);
@@ -175,8 +175,8 @@ export class NextPieces {
       }
       return new TubeGeometry(new CatmullRomCurve3(c), this.quality === 'high' ? 72 : this.quality === 'medium' ? 56 : 40, 0.05, 6, false);
     });
-    const s1 = add(spiral, mat('glow', 0xff8a1f));
-    const s2 = add(spiral, mat('glow', 0xffe14a));
+    const s1 = add(spiral, mat('glow', 0xd9a35a));
+    const s2 = add(spiral, mat('glow', 0xf0dca4));
     s2.rotation.y = Math.PI;
     this.parts.spirals = [s1, s2];
     add(
@@ -247,25 +247,25 @@ export class NextPieces {
           ),
         ),
       ),
-      mat('gold', 0xf2b640),
+      mat('gold', 0xc49a52),
     );
     put(pitch, this.geo('cannon-knob', () => new SphereGeometry(0.1, 14, 10).translate(-0.37, 0, 0)), mat('toy', PIECE_COLORS.cannon));
-    put(pitch, this.geo('cannon-bore', () => along(lathe([[0, -0.05], [0.205, -0.05], [0.205, 0.79]], this.seg(24)))), mat('dark', 0x1c1626));
+    put(pitch, this.geo('cannon-bore', () => along(lathe([[0, -0.05], [0.205, -0.05], [0.205, 0.79]], this.seg(24)))), mat('dark', 0x1a1c24));
     const ring = (a: number, r: number, t: number): BufferGeometry => new TorusGeometry(r, t, 10, 32).rotateY(Math.PI / 2).translate(a, 0, 0);
     put(pitch, this.geo('cannon-muzzle', () => ring(0.8, 0.31, 0.04)), mat('toy', PIECE_COLORS.cannon));
     put(pitch, this.geo('cannon-band', () => ring(0.12, 0.322, 0.035)), mat('toy', PIECE_COLORS.cannon));
     
     // Axle and wheels (in the yaw frame, so they stay level).
     const wy = 0.34;
-    put(yaw, this.geo('cannon-axle', () => new CylinderGeometry(0.06, 0.06, 1.3, 10).rotateX(Math.PI / 2)), mat('wood', 0x7a4a28), 0, wy, 0);
+    put(yaw, this.geo('cannon-axle', () => new CylinderGeometry(0.06, 0.06, 1.3, 10).rotateX(Math.PI / 2)), mat('wood', 0x59616c), 0, wy, 0);
     for (const s of [-1, 1]) {
-      put(yaw, this.geo('cannon-wheel', () => new CylinderGeometry(0.38, 0.38, 0.2, 24).rotateX(Math.PI / 2)), mat('wood', 0xd89a5a), 0, wy, s * 0.6);
-      put(yaw, this.geo('cannon-tyre', () => new TorusGeometry(0.38, 0.035, 8, 28)), mat('dark', 0x4a2e1c), 0, wy, s * 0.6);
+      put(yaw, this.geo('cannon-wheel', () => new CylinderGeometry(0.38, 0.38, 0.2, 24).rotateX(Math.PI / 2)), mat('wood', 0x8e98a2), 0, wy, s * 0.6);
+      put(yaw, this.geo('cannon-tyre', () => new TorusGeometry(0.38, 0.035, 8, 28)), mat('dark', 0x3a414b), 0, wy, s * 0.6);
       put(yaw, this.geo('cannon-hub', () => new CylinderGeometry(0.13, 0.13, 0.26, 14).rotateX(Math.PI / 2)), mat('gold', COLORS.ring), 0, wy, s * 0.6);
     }
     // A little pile of cannonballs in front of it: says "cannon" even when the barrel is seen end-on.
     const ball = this.geo('cannon-ball', () => new SphereGeometry(0.1, 16, 12));
-    const ballMat = mat('toy', 0x2a2c3c);
+    const ballMat = mat('toy', 0x353b46);
     put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.1, -0.11);
     put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.1, 0.11);
     put(yaw, ball, ballMat, 0.62, PLATE_TOP + 0.27, 0);
@@ -291,7 +291,7 @@ export class NextPieces {
           this.seg(48),
         ),
       ),
-      mat('fabric', 0x2f4bd0),
+      mat('fabric', COLORS.trampolinePad),
     );
     add(this.geo('tramp-hub', () => new CylinderGeometry(0.18, 0.22, 0.1, 16).translate(0, PLATE_TOP + 0.05, 0)), mat('gold', COLORS.ring));
     const springGeo = this.geo('tramp-spring', () => {
@@ -304,7 +304,7 @@ export class NextPieces {
       }
       return new TubeGeometry(new CatmullRomCurve3(c), this.quality === 'high' ? 32 : 20, 0.024, 4, false);
     });
-    const springMat = mat('gold', 0xdfe6f5);
+    const springMat = mat('gold', 0xcdd2d8);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       add(springGeo, springMat, Math.cos(a) * (R - 0.02), PLATE_TOP, Math.sin(a) * (R - 0.02));
@@ -323,7 +323,7 @@ export class NextPieces {
       return s;
     };
     const lay = (s: Shape, y: number): BufferGeometry => new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(-sideAngle(0)).translate(0, y, 0);
-    const outline = add(this.geo('tramp-arrow-outline', () => lay(arrow(0.045), top + 0.006)), mat('dark', 0x16205e));
+    const outline = add(this.geo('tramp-arrow-outline', () => lay(arrow(0.045), top + 0.006)), mat('dark', 0x1e2a4a));
     const arrowMesh = add(this.geo('tramp-arrow', () => lay(arrow(0), top + 0.014)), mat('glow', COLORS.trampolineArrow));
     this.parts.pad = [padMesh, outline, arrowMesh];
   }
@@ -365,9 +365,9 @@ export class NextPieces {
       pz,
     );
     add(this.geo('tower-band', () => new TorusGeometry(0.225, 0.025, 8, 28).rotateX(Math.PI / 2).translate(0, 0.45, 0)), mat('toy', lighten(body, 0.5)), px, y0, pz);
-    add(this.geo('tower-door', () => new SphereGeometry(0.075, 12, 10).scale(1, 1.5, 0.5).translate(0.21, 0.14, 0)), mat('dark', 0x2a2438), px, y0, pz).rotation.y = -a + Math.PI;
-    add(this.geo('tower-roof', () => new ConeGeometry(0.33, 0.34, 20).translate(0, 0.17, 0)), mat('toy', 0xff5a4f), px, y0 + 0.86, pz);
-    add(this.geo('tower-pole', () => new CylinderGeometry(0.018, 0.018, 0.4, 8).translate(0, 0.2, 0)), mat('gold', 0xffffff), px, y0 + 1.16, pz);
+    add(this.geo('tower-door', () => new SphereGeometry(0.075, 12, 10).scale(1, 1.5, 0.5).translate(0.21, 0.14, 0)), mat('dark', 0x2a2d38), px, y0, pz).rotation.y = -a + Math.PI;
+    add(this.geo('tower-roof', () => new ConeGeometry(0.33, 0.34, 20).translate(0, 0.17, 0)), mat('toy', 0x6d7886), px, y0 + 0.86, pz);
+    add(this.geo('tower-pole', () => new CylinderGeometry(0.018, 0.018, 0.4, 8).translate(0, 0.2, 0)), mat('gold', 0xd7d3c8), px, y0 + 1.16, pz);
     const flag = add(this.geo('tower-flag', () => flagGeometry()), mat('toy', COLORS.flag), px, y0 + 1.3, pz);
     flag.rotation.y = -a + Math.PI / 2;
     // Spawn marker: a little ring where the marble starts.
@@ -469,24 +469,24 @@ export class NextPieces {
     switch (finish) {
       case 'toy':
         m = this.rich
-          ? new MeshPhysicalMaterial({ ...common, roughness: 0.34, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.14, envMapIntensity: 0.3 })
-          : new MeshStandardMaterial({ ...common, roughness: 0.45, metalness: 0, envMapIntensity: 0.25 });
+          ? new MeshPhysicalMaterial({ ...common, roughness: 0.52, metalness: 0, clearcoat: 0.28, clearcoatRoughness: 0.38, envMapIntensity: 0.28 })
+          : new MeshStandardMaterial({ ...common, roughness: 0.55, metalness: 0, envMapIntensity: 0.22 });
         break;
       case 'gold':
-        m = new MeshStandardMaterial({ ...common, roughness: 0.3, metalness: 0.7, envMapIntensity: 0.8 });
+        m = new MeshStandardMaterial({ ...common, roughness: 0.38, metalness: 0.62, envMapIntensity: 0.8 });
         break;
       case 'wood':
-        m = new MeshStandardMaterial({ ...common, roughness: 0.7, metalness: 0, envMapIntensity: 0.3 });
+        m = new MeshStandardMaterial({ ...common, roughness: 0.78, metalness: 0, envMapIntensity: 0.25 });
         break;
       case 'dark':
         m = new MeshStandardMaterial({ ...common, roughness: 0.9, metalness: 0, envMapIntensity: 0.1 });
         break;
       case 'glow':
-        m = new MeshStandardMaterial({ ...common, roughness: 0.5, metalness: 0, emissive: c, emissiveIntensity: 0.55, envMapIntensity: 0.2 });
+        m = new MeshStandardMaterial({ ...common, roughness: 0.5, metalness: 0, emissive: c, emissiveIntensity: 0.38, envMapIntensity: 0.2 });
         break;
       case 'fabric':
         m = this.rich
-          ? new MeshPhysicalMaterial({ ...common, roughness: 0.78, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: new Color(0xa9bcff), envMapIntensity: 0.25 })
+          ? new MeshPhysicalMaterial({ ...common, roughness: 0.78, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: new Color(0x9fb0d0), envMapIntensity: 0.25 })
           : new MeshStandardMaterial({ ...common, roughness: 0.75, metalness: 0, envMapIntensity: 0.25 });
         break;
       case 'glass':
@@ -534,7 +534,7 @@ function goalCup(segs: number): BufferGeometry {
     ],
     segs,
   );
-  return tintLathe(g, [0x1d0a14, 0x2e0f1f, 0x5a1d38, 0x8a3052]);
+  return tintLathe(g, [0x15131a, 0x221c28, 0x40343f, 0x6a5560]);
 }
 
 /** Funnel shell, open as a wedge toward side 0 (lathe angle 120°), with an inner gradient. */
@@ -544,15 +544,15 @@ function funnelGeometry(segs: number): BufferGeometry {
   const pts: Array<[number, number]> = [];
   const cols: number[] = [];
   pts.push([0.0, 0.07]);
-  cols.push(0x1d3a06);
+  cols.push(0x2c3a22);
   const N = 6;
   for (let k = 0; k <= N; k++) {
     const t = k / N;
     pts.push([0.14 + (R - 0.14) * t, 0.1 + (m - 0.1) * Math.pow(t, 1.6)]);
-    cols.push(new Color(0x2f5a0c).lerp(new Color(0xd5f27a), Math.pow(t, 0.8)).getHex());
+    cols.push(new Color(0x42562f).lerp(new Color(0xd0d9a2), Math.pow(t, 0.8)).getHex());
   }
   pts.push([R + 0.03, m + 0.02], [R + 0.05, m - 0.015], [R + 0.03, m - 0.06], [0.42, PLATE_TOP + 0.08], [0.3, PLATE_TOP]);
-  cols.push(0xe8ff9a, 0xcbe86a, PIECE_COLORS.catcher, PIECE_COLORS.catcher, darken(PIECE_COLORS.catcher, 0.15));
+  cols.push(0xe2e8bc, 0xc3cf8c, PIECE_COLORS.catcher, PIECE_COLORS.catcher, darken(PIECE_COLORS.catcher, 0.15));
   const half = (30 * Math.PI) / 180;
   const centre = (2 * Math.PI) / 3;
   return tintLathe(lathe(pts, segs, centre + half, Math.PI * 2 - 2 * half), cols);

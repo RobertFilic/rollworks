@@ -40,7 +40,7 @@ export class Sound {
   private clock = 0;
   private running = false;
   private onTrack = false;
-  private set: SoundSetId = 'marimba';
+  private set: SoundSetId = 'felt';
 
   constructor(engine = new AudioEngine()) {
     this.engine = engine;
@@ -182,14 +182,14 @@ export class Sound {
     if (this.engine.live) I.whoosh(this.engine, this.engine.now + 0.005, cue.phase === 'end');
   }
 
-  /** The win card: star pings in sequence, climbing the home chord. */
+  /** The Solved sheet: one small clear note per mark earned, climbing the home chord. */
   win(stars: number): void {
     const sc = scaleFor(this.world);
     const deg = [sc.chord[0]! + 5, sc.chord[1]! + 5, sc.chord[2]! + 5];
     for (let i = 0; i < stars; i++) {
       const m = degreeToMidi(sc, i === 2 ? sc.chord[0]! + 10 : deg[i]!);
       this.note('star-ping', [m]);
-      if (this.engine.live) I.starPing(this.engine, this.engine.now + 0.02 + i * 0.28, m, 0.8);
+      if (this.engine.live) I.starPing(this.engine, this.engine.now + 0.4 + i * 0.3, m, 0.7);
     }
   }
 
@@ -198,7 +198,7 @@ export class Sound {
     this.playTimbres(set, PREVIEW_MIDI, 0.13, 'marble-preview');
   }
 
-  /** The unlock card's little jingle on the new marble's instrument. */
+  /** The unlock card's quiet phrase on the new marble's instrument. */
   jingle(set: SoundSetId): void {
     this.playTimbres(set, JINGLE_MIDI, 0.14, 'marble-jingle');
   }

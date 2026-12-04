@@ -22,7 +22,9 @@ import { corner, hexesInRadius, hexKey, hexToWorld, neighbor } from '../core/hex
 import type { Hex, Side, TerrainTile } from '../core/types';
 import { COLORS } from './palette';
 import { hexPrism } from './hexShape';
-import { MOODS, type Mood } from './mood';
+import { MOODS, tilePalette, type Mood } from './mood';
+
+export { tilePalette };
 import type { Quality } from './settings';
 import { hillGeometry, pitGeometry, wallGeometry } from './terrainNext';
 import { lowWaterMaterial, richWaterMaterial, waterGeometry, waveLinesTexture, type RichWater, type WaterHex } from './waterNext';
@@ -37,20 +39,13 @@ export interface BoardView {
   dispose(): void;
 }
 
-const TILE_RADIUS = 0.95;
+const TILE_RADIUS = 0.968;
 /** Surface of the water: just under the tile tops so pools read as sunken, with the waves around it. */
 const WATER_Y = TILE_TOP - 0.01;
 
-/**
- * Ground tile colours per mood. The Valley's warm light turns the pale blue tile grey-lavender
- * (it kills the blue channel), so that world gets a clearly bluer, more saturated blue.
- */
-export function tilePalette(mood: Mood): readonly number[] {
-  return mood === 'valley' ? [COLORS.tiles[0], 0x9fcbff, COLORS.tiles[2]] : COLORS.tiles;
-}
 const TILE_DEPTH = 0.2;
-const INNER = 0.8;
-const BEVEL_DROP = 0.04;
+const INNER = 0.92;
+const BEVEL_DROP = 0.012;
 const EDGE_TOP = TILE_TOP - 0.045;
 const EDGE_BOTTOM = TILE_TOP - 0.35;
 
@@ -105,7 +100,7 @@ export class NextBoardMesh implements BoardView {
   private rich: RichWater | null = null;
   private readonly unitPrism = hexPrism(1, 0, 1);
 
-  constructor(radius: number, terrain: readonly TerrainTile[] = [], mood: Mood = 'meadow', quality: Quality = 'medium') {
+  constructor(radius: number, terrain: readonly TerrainTile[] = [], mood: Mood = 'fog', quality: Quality = 'medium') {
     const tiles = tilePalette(mood);
     const hexes = hexesInRadius(radius);
     const kinds = new Map<string, TerrainTile>();
@@ -150,7 +145,7 @@ export class NextBoardMesh implements BoardView {
       }
       return out;
     };
-    const edgeCol = new Color(COLORS.tileEdge);
+    const edgeCol = new Color(MOODS[mood].tileEdge);
     const tileCol = new Color();
 
     for (const h of hexes) {
@@ -296,7 +291,7 @@ export class NextBoardMesh implements BoardView {
       if (quality === 'low') {
         this.waterMat = lowWaterMaterial(this.waterMap);
       } else {
-        this.rich = richWaterMaterial({ sky: 0xc4e8ff, sun: MOODS[mood].sunPos });
+        this.rich = richWaterMaterial({ sky: MOODS[mood].skyMid, sun: MOODS[mood].sunPos });
         this.waterMat = this.rich.material;
       }
       const mesh = new Mesh(g, this.waterMat);

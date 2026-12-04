@@ -17,7 +17,7 @@ export class Rolling {
     const ctx = e.ctx!;
     this.gain = ctx.createGain();
     this.gain.gain.value = 0;
-    this.gain.connect(e.sfx!);
+    this.gain.connect(e.dry ?? e.sfx!);
     this.bp = ctx.createBiquadFilter();
     this.bp.type = 'bandpass';
     this.bp.Q.value = 0.8;
@@ -49,7 +49,7 @@ export class Rolling {
     this.level = l;
     this.speed = sp;
     const t = this.e.now;
-    this.gain.gain.setTargetAtTime(l * 0.28, t, 0.06);
+    this.gain.gain.setTargetAtTime(l * 0.16, t, 0.06);
     this.bp.frequency.setTargetAtTime(260 + Math.min(sp, 6) * 120, t, 0.08);
     this.tone.frequency.setTargetAtTime(70 + Math.min(sp, 6) * 22, t, 0.08);
   }
@@ -62,7 +62,7 @@ const PROGRESSION: readonly (readonly number[])[] = [
   [-2, 0, 1],
   [-1, 1, 3],
 ];
-const CHORD_SECONDS = 8;
+const CHORD_SECONDS = 9;
 
 interface Pad {
   g: GainNode;
@@ -77,9 +77,21 @@ export class MusicBed {
   private ducked = false;
 
   constructor(private readonly e: AudioEngine) {
-    e.music!.gain.value = 0.5;
+    e.music!.gain.value = this.level();
     setInterval(() => this.tick(), 500);
-    e.onChange(() => this.tick());
+    e.onChange(() => {
+      this.applyLevel();
+      this.tick();
+    });
+  }
+
+  /** The bed's gain: the player's music volume, lower while a run plays. */
+  private level(): number {
+    return (this.ducked ? 0.3 : 1) * 0.6 * this.e.musicVolume;
+  }
+
+  private applyLevel(): void {
+    this.e.music!.gain.setTargetAtTime(this.level(), this.e.now, 0.2);
   }
 
   setWorld(world: number | null): void {
@@ -100,7 +112,7 @@ export class MusicBed {
   duck(on: boolean, slow = false): void {
     if (on === this.ducked) return;
     this.ducked = on;
-    this.e.music!.gain.setTargetAtTime(on ? 0.15 : 0.5, this.e.now, on ? 0.2 : slow ? 1.5 : 0.5);
+    this.e.music!.gain.setTargetAtTime(this.level(), this.e.now, on ? 0.2 : slow ? 1.5 : 0.5);
   }
 
   private tick(): void {
@@ -120,7 +132,7 @@ export class MusicBed {
     const g = ctx.createGain();
     const end = start + CHORD_SECONDS + 3;
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(0.16, start + 2.5);
+    g.gain.linearRampToValueAtTime(0.2, start + 3.2);
     g.gain.setTargetAtTime(0.0001, start + CHORD_SECONDS - 0.5, 1);
     g.connect(e.music!);
     for (const d of chord) {

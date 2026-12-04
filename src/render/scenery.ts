@@ -1,6 +1,7 @@
 /**
- * Scenery for the 'next' look: low-poly, vertex-coloured props scattered on the island's grassy
- * rim (outside the playable hexes) and tiny tufts on hilltops. Everything is built in code, no
+ * Scenery for the 'next' look, sparse and sculptural: smooth stones, a few tall grasses, rare minimal
+ * trees (a sphere or a cone on a thin trunk) and one standing stone, scattered on the plinth's apron
+ * (outside the playable hexes) plus tiny tufts on hilltops. Everything is built in code, no
  * external assets. One InstancedMesh per prop kind (<= 10 draw calls), deterministic from a seed,
  * swaying grass / flowers / reeds / tree tops through a tiny vertex shader patch (no per-frame
  * CPU work per instance). Respects prefers-reduced-motion.
@@ -28,14 +29,12 @@ import {
   MeshStandardMaterial,
   OctahedronGeometry,
   Quaternion,
-  SphereGeometry,
   Vector3,
 } from 'three';
 import { hexDistance, hexKey, hexToWorld, worldToHex } from '../core/hex';
 import type { TerrainTile } from '../core/types';
-import { boardOutline, offsetRing } from './island';
-import type { Mood } from './mood';
-import { PIECE_COLORS } from './palette';
+import { APRON_Y, boardOutline, offsetRing } from './island';
+import { MOODS, type Mood } from './mood';
 import type { Quality } from './settings';
 
 export interface SceneryOptions {
@@ -192,35 +191,45 @@ interface Look {
 }
 
 function lookFor(mood: Mood): Look {
-  const mix = (hex: number, w = 0.45): number => new Color(hex).lerp(new Color(0xffffff), w).getHex();
-  const flowers = [PIECE_COLORS.curve, PIECE_COLORS.trampoline, PIECE_COLORS.drop, PIECE_COLORS.straight, 0xffd23f, 0xffffff].map((c) =>
-    mix(c, 0.5),
-  );
-  if (mood === 'valley') {
+  if (mood === 'dusk') {
     return {
-      canopy: [0xb9c85a, 0xd6b857, 0xe8a455, 0xa4bf5a],
-      pine: [0x78a35c, 0x6a9a58, 0x88ad5c],
-      bush: [0xbcc45c, 0xaebb58, 0xd9a85a],
-      rock: [0xdbb592, 0xc79a86, 0xbfa7a8, 0xd9a47c],
-      flower: [mix(0xff9a4a, 0.3), mix(0xff6f91, 0.35), mix(0xffd23f, 0.3), mix(PIECE_COLORS.drop, 0.5), 0xfff0d4],
-      grassBase: 0x8f9a3c,
-      grassTip: 0xe6d56c,
-      reed: 0xc8b86c,
-      trunk: 0x8a5a3c,
-      special: [0x8cb85a, 0x7aae58],
+      canopy: [0xa9b4a6, 0x9fb0a6, 0xb5b9aa],
+      pine: [0x7d9488, 0x6f8a86, 0x8aa094],
+      bush: [0xa9b4a6, 0x9fb0a6],
+      rock: [0xc9c6c8, 0xb8b9c2, 0xd3cdc6],
+      flower: [0xe8e1d6],
+      grassBase: 0x8c9a8c,
+      grassTip: 0xd0d4be,
+      reed: 0xb9bea0,
+      trunk: 0x7a746e,
+      special: [0xd9d4cc],
+    };
+  }
+  if (mood === 'night') {
+    return {
+      canopy: [0x7a86ac, 0x6f8fa6, 0x8a82ae],
+      pine: [0x5f7894, 0x6a7fa0, 0x5a7a8e],
+      bush: [0x7a86ac, 0x6f8fa6],
+      rock: [0x8d92b4, 0x7b83aa, 0x9a96bc],
+      flower: [0xbfc6ee],
+      grassBase: 0x5f6f96,
+      grassTip: 0xb4bde6,
+      reed: 0x8da0c0,
+      trunk: 0x575b7c,
+      special: [0xaab2dc],
     };
   }
   return {
-    canopy: [0x7fd16a, 0x66c25a, 0x92dc72, 0x5dbb6b],
-    pine: [0x3f9f64, 0x4aa86a, 0x358f5c],
-    bush: [0x72cf64, 0x5db85a, 0x86d96c],
-    rock: [0xcfc8c0, 0xb9b3b8, 0xd8cdb8],
-    flower: flowers,
-    grassBase: 0x4fa83e,
-    grassTip: 0xa6e87a,
-    reed: 0x6fb85a,
-    trunk: 0x9c6a44,
-    special: [0xff6b6b, 0xfff0e0, 0xff9ec8],
+    canopy: [0xa3b7a2, 0x95ac98, 0xb0bfa6],
+    pine: [0x7a9684, 0x6c8c7b, 0x86a28e],
+    bush: [0xa3b7a2, 0x95ac98],
+    rock: [0xcfd0ca, 0xbcc0bd, 0xd9d4c8],
+    flower: [0xe9e4d8],
+    grassBase: 0x8fa088,
+    grassTip: 0xcdd6b6,
+    reed: 0xa9b890,
+    trunk: 0x8a8174,
+    special: [0xe2ddd2],
   };
 }
 
@@ -244,7 +253,7 @@ function buildKinds(mood: Mood): Record<PropKind, KindDef> {
 
   const tree = mergeParts([
     { geo: cyl(0.032, 0.05, 0.26, 5, true), color: trunk, shade: 0.25 },
-    { geo: ico1(0.2), color: TINT, matrix: at(0, 0.4, 0, 0, 0.5, 0, 1, 0.92, 1), jitter: 0.012 },
+    { geo: ico1(0.2), color: TINT, matrix: at(0, 0.4, 0, 0, 0.5, 0, 1, 0.92, 1), jitter: 0.004 },
   ]);
 
   const pineCol = TINT;
@@ -265,7 +274,7 @@ function buildKinds(mood: Mood): Record<PropKind, KindDef> {
   ]);
 
   const flowerCol = TINT;
-  const stem = col(0x56b04a);
+  const stem = col(L.grassBase);
   const flowerParts: Part[] = [];
   const stems: Array<[number, number, number]> = [
     [0, 0.17, 0],
@@ -295,7 +304,7 @@ function buildKinds(mood: Mood): Record<PropKind, KindDef> {
   ]);
 
   const reedCol = col(L.reed);
-  const cattail = col(0x7a4a32);
+  const cattail = col(0x6f6a5e);
   const reedParts: Part[] = [];
   const stalks: Array<[number, number, number, number]> = [
     [0, 0.36, 0, 0.04],
@@ -309,37 +318,22 @@ function buildKinds(mood: Mood): Record<PropKind, KindDef> {
   });
   const reed = mergeParts(reedParts);
 
-  let special: BufferGeometry;
-  if (mood === 'valley') {
-    const green = TINT;
-    special = mergeParts([
-      { geo: cyl(0.04, 0.045, 0.2, 6), color: green, shade: 0.25 },
-      { geo: new SphereGeometry(0.04, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.2, 0), color: green },
-      { geo: cyl(0.022, 0.025, 0.07, 5), color: green, matrix: at(0.09, 0.08, 0, 0, 0, 0) },
-      { geo: cyl(0.022, 0.022, 0.1, 5), color: green, matrix: at(0.11, 0.1, 0, 0, 0, 0) },
-      { geo: cyl(0.02, 0.022, 0.09, 5), color: green, matrix: at(-0.1, 0.06, 0, 0, 0, 0) },
-      { geo: cyl(0.04, 0.04, 0.05, 5), color: green, matrix: at(0.04, 0.1, 0, 0, 0, -Math.PI / 2) },
-      { geo: cyl(0.035, 0.035, 0.05, 5), color: green, matrix: at(-0.065, 0.075, 0, 0, 0, Math.PI / 2) },
-    ]);
-  } else {
-    special = mergeParts([
-      { geo: cyl(0.016, 0.02, 0.07, 5), color: col(0xfff4e0), shade: 0.1 },
-      { geo: new SphereGeometry(0.055, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.065, 0), color: TINT, matrix: at(0, 0, 0, 0, 0, 0, 1, 0.8, 1) },
-      { geo: cyl(0.012, 0.015, 0.045, 5), color: col(0xfff4e0), matrix: at(0.075, 0, 0.02) },
-      { geo: new SphereGeometry(0.036, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.045, 0), color: TINT, matrix: at(0.075, 0, 0.02, 0, 0, 0, 1, 0.8, 1) },
-    ]);
-  }
+  // A little stacked cairn (kept available; the plan seldom picks it).
+  const special = mergeParts([
+    { geo: new IcosahedronGeometry(0.06, 1), color: TINT, matrix: at(0, 0.03, 0, 0, 0, 0, 1, 0.6, 1), shade: 0.2 },
+    { geo: new IcosahedronGeometry(0.045, 1), color: TINT, matrix: at(0.005, 0.085, 0, 0, 0.6, 0, 1, 0.6, 1) },
+    { geo: new IcosahedronGeometry(0.03, 1), color: TINT, matrix: at(0, 0.125, 0.004, 0, 1.1, 0, 1, 0.6, 1) },
+  ]);
 
-  const dry = mood === 'valley';
   return {
     tree: { geo: tree, foot: 0.16, tints: L.canopy, sway: 0.02, swaySpeed: 1.1, tintWhiteOnly: true, shadow: true },
     pine: { geo: pine, foot: 0.12, tints: L.pine, sway: 0.008, swaySpeed: 1.3, tintWhiteOnly: true, shadow: true },
     bush: { geo: bush, foot: 0.13, tints: L.bush, sway: 0, swaySpeed: 1, tintWhiteOnly: true, shadow: true },
     rock: { geo: rock, foot: 0.08, tints: L.rock, sway: 0, swaySpeed: 1, tintWhiteOnly: false, shadow: true },
     flower: { geo: flower, foot: 0.07, tints: L.flower, sway: 0.035, swaySpeed: 2.0, tintWhiteOnly: true, shadow: false },
-    tuft: { geo: tuft, foot: 0.05, tints: dry ? [0xffffff, 0xf3e4b0, 0xe8cf88] : [0xffffff, 0xe8ffd8, 0xd0f0b8], sway: 0.05, swaySpeed: 1.8, tintWhiteOnly: false, shadow: false },
+    tuft: { geo: tuft, foot: 0.05, tints: [0xffffff, 0xf2f1e2, 0xe4e8d2], sway: 0.05, swaySpeed: 1.8, tintWhiteOnly: false, shadow: false },
     reed: { geo: reed, foot: 0.06, tints: [0xffffff, 0xf0f0d8], sway: 0.05, swaySpeed: 1.5, tintWhiteOnly: false, shadow: false },
-    special: { geo: special, foot: 0.06, tints: L.special, sway: 0, swaySpeed: 1, tintWhiteOnly: mood !== 'valley', shadow: false },
+    special: { geo: special, foot: 0.06, tints: L.special, sway: 0, swaySpeed: 1, tintWhiteOnly: true, shadow: false },
   };
 }
 
@@ -405,42 +399,17 @@ function makeMaterial(def: KindDef, name: string, swayUniforms: SwayUniforms[]):
 // ---------------------------------------------------------------------------------------------
 
 function buildHero(mood: Mood): { body: BufferGeometry; blades: BufferGeometry | null; hub: Vector3; height: number } {
-  if (mood === 'valley') {
-    const wood = col(0xb98350);
-    const dark = col(0x8a5a3c);
-    const body = mergeParts([
-      { geo: new CylinderGeometry(0.02, 0.026, 0.46, 5).translate(0, 0.23, 0), color: dark, shade: 0.2 },
-      { geo: new CylinderGeometry(0.1, 0.1, 0.07, 5).translate(0, 0, 0), color: wood, matrix: at(0.04, 0.4, 0.03, 0, 0.1, 0, 1.0, 1, 0.45), jitter: 0.004 },
-      { geo: new ConeGeometry(0.05, 0.1, 3).rotateZ(-Math.PI / 2), color: wood, matrix: at(0.15, 0.4, 0.03, 0, 0.1, 0) },
-      { geo: new CylinderGeometry(0.085, 0.085, 0.06, 5).translate(0, 0, 0), color: wood, matrix: at(-0.03, 0.3, 0.03, 0, -0.2, 0, 1.0, 1, 0.45), jitter: 0.004 },
-      { geo: new ConeGeometry(0.045, 0.09, 3).rotateZ(Math.PI / 2), color: wood, matrix: at(-0.13, 0.3, 0.04, 0, -0.2, 0) },
-    ]);
-    return { body, blades: null, hub: new Vector3(), height: 0.5 };
-  }
-  const wall = col(0xfff4e0);
-  const roof = col(PIECE_COLORS.cannon);
-  const trim = col(0xc9b8e8);
+  // One standing stone: a slim tapered slab with a chamfered top and a thin band in the chapter's accent.
+  const stone = col(MOODS[mood].island.top);
+  const dark = col(MOODS[mood].island.side);
+  const accent = col(MOODS[mood].accent);
   const body = mergeParts([
-    { geo: new CylinderGeometry(0.1, 0.16, 0.5, 8).translate(0, 0.25, 0), color: wall, shade: 0.28, jitter: 0.004 },
-    { geo: new ConeGeometry(0.15, 0.2, 8).translate(0, 0.1, 0), color: roof, matrix: at(0, 0.5, 0), jitter: 0.004 },
-    { geo: new CylinderGeometry(0.035, 0.035, 0.08, 6).rotateX(Math.PI / 2), color: trim, matrix: at(0, 0.44, 0.1) },
-    { geo: new CylinderGeometry(0.04, 0.04, 0.12, 6).translate(0, 0.06, 0), color: col(0x9c6a44), matrix: at(0, 0, 0.142, 0.18, 0, 0, 1, 1, 0.5) },
+    { geo: new CylinderGeometry(0.1, 0.12, 0.03, 6).translate(0, 0.015, 0), color: dark, shade: 0.15 },
+    { geo: new CylinderGeometry(0.052, 0.075, 0.5, 4).rotateY(Math.PI / 4).translate(0, 0.28, 0), color: stone, shade: 0.3, matrix: at(0, 0, 0, 0, 0, 0, 1, 1, 0.55) },
+    { geo: new ConeGeometry(0.052, 0.08, 4).rotateY(Math.PI / 4).translate(0, 0.04, 0), color: stone, matrix: at(0, 0.53, 0, 0, 0, 0, 1, 1, 0.55) },
+    { geo: new CylinderGeometry(0.0575, 0.0585, 0.022, 4).rotateY(Math.PI / 4).translate(0, 0.011, 0), color: accent, matrix: at(0, 0.42, 0, 0, 0, 0, 1, 1, 0.55) },
   ]);
-  const bladeParts: Part[] = [{ geo: new CylinderGeometry(0.03, 0.03, 0.05, 6).rotateX(Math.PI / 2), color: trim }];
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4;
-    bladeParts.push({
-      geo: new CylinderGeometry(0.1, 0.1, 0.012, 3).rotateX(Math.PI / 2).scale(1, 1, 1),
-      color: i % 2 === 0 ? col(0xffd23f) : col(0xffffff),
-      matrix: at(Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0, 0, 0, a, 1.1, 0.55, 1),
-    });
-    bladeParts.push({
-      geo: new CylinderGeometry(0.008, 0.008, 0.2, 4),
-      color: col(0x9c6a44),
-      matrix: at(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, 0, 0, a - Math.PI / 2),
-    });
-  }
-  return { body, blades: mergeParts(bladeParts), hub: new Vector3(0, 0.44, 0.13), height: 0.7 };
+  return { body, blades: null, hub: new Vector3(), height: 0.62 };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -449,8 +418,8 @@ function buildHero(mood: Mood): { body: BufferGeometry; blades: BufferGeometry |
 
 /** Distance (world) of the rim ring from the hex outline where props stand. */
 const RIM_OFFSET = 0.2;
-/** Island surface height at RIM_OFFSET (see island.ts ROWS: o=0.14 -> -0.085, o=0.32 -> -0.15). */
-const RIM_Y = -0.085 + ((RIM_OFFSET - 0.14) / (0.32 - 0.14)) * (-0.15 + 0.085) - 0.018;
+/** Plinth apron height (see island.ts). */
+const RIM_Y = APRON_Y - 0.002;
 /** Hilltop tufts: world radius band from the hex centre (the middle 60% of the top stays clear). */
 const HILL_R0 = 0.6;
 const HILL_R1 = 0.72;
@@ -459,8 +428,9 @@ type Weights = Partial<Record<PropKind, number>>;
 
 /** Mix of rim props per mood. */
 const MIX: Record<Mood, Weights> = {
-  meadow: { tree: 10, pine: 7, bush: 15, rock: 8, flower: 17, tuft: 30, special: 5 },
-  valley: { tree: 6, pine: 5, bush: 11, rock: 24, flower: 8, tuft: 30, special: 7 },
+  fog: { tree: 2, pine: 3, rock: 9, tuft: 16, special: 1 },
+  dusk: { tree: 1, pine: 3, rock: 11, tuft: 13, special: 1.5 },
+  night: { pine: 2, rock: 10, tuft: 12, special: 1.5 },
 };
 
 /** Minimum "backness" (0 front .. 1 back) a kind needs, and its scale range. */
@@ -476,8 +446,8 @@ const SCALE_RANGE: Record<PropKind, [number, number]> = {
   special: [0.9, 1.3],
 };
 
-/** Props are toy-sized: bigger than life so they read on a phone from the default camera. */
-const RIM_MULT: Record<PropKind, number> = { tree: 1.45, pine: 1.4, bush: 1.4, rock: 1.5, flower: 1.6, tuft: 1.6, reed: 1.5, special: 1.5 };
+/** Props are scaled up a little so they read on a phone from the default camera. */
+const RIM_MULT: Record<PropKind, number> = { tree: 1.3, pine: 1.35, bush: 1.3, rock: 1.5, flower: 1.5, tuft: 1.7, reed: 1.5, special: 1.6 };
 
 const ORDER: PropKind[] = ['tree', 'pine', 'bush', 'rock', 'flower', 'tuft', 'reed', 'special'];
 
@@ -587,7 +557,7 @@ function planScenery(o: SceneryOptions, foot: Record<PropKind, number>, tints: R
 
   // Rim scatter.
   const weights = MIX[o.mood];
-  const attempts = Math.ceil(length * 9);
+  const attempts = Math.ceil(length * 1.1);
   for (let i = 0; i < attempts; i++) {
     const p = sampleRing(pts, length, rng() * length);
     const lateral = (rng() - 0.5) * 0.08;
@@ -609,7 +579,7 @@ function planScenery(o: SceneryOptions, foot: Record<PropKind, number>, tints: R
     const eligible: Array<[PropKind, number]> = [];
     for (const k of ORDER) {
       let w = weights[k] ?? 0;
-      if (k === 'reed') w = atWater ? (o.mood === 'meadow' ? 60 : 28) : 0;
+      if (k === 'reed') w = atWater ? 24 : 0;
       else if (atWater) w *= 0.5;
       const need = BACK_NEEDED[k];
       if (need !== undefined && back < need) w = 0;
@@ -651,14 +621,14 @@ function planScenery(o: SceneryOptions, foot: Record<PropKind, number>, tints: R
     if (t.kind !== 'rock' || t.style === 'wall') continue;
     const c = hexToWorld(t);
     const top = t.height ? Math.max(1, t.height) * 0.5 - 0.1 : 0.4;
-    const n = 3 + Math.floor(rng() * 3);
+    const n = 2 + Math.floor(rng() * 2);
     const a0 = rng() * Math.PI * 2;
     for (let j = 0; j < n; j++) {
       const a = a0 + (j / n) * Math.PI * 2 + (rng() - 0.5) * 0.5;
       const rr = HILL_R0 + rng() * (HILL_R1 - HILL_R0);
       const x = c.x + Math.cos(a) * rr;
       const z = c.z + Math.sin(a) * rr;
-      const flowerish = rng() < 0.3;
+      const flowerish = false;
       const kind: PropKind = flowerish ? 'flower' : 'tuft';
       const scale = flowerish ? 0.4 + rng() * 0.12 : 0.6 + rng() * 0.3;
       const tl = tints[kind];

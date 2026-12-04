@@ -551,12 +551,14 @@ describe('look and quality settings', () => {
 });
 
 describe('new look: moods, post tiers, island, tight camera fit', () => {
-  it('worlds map to moods; free build is the meadow', () => {
-    expect(moodForWorld(1)).toBe('meadow');
-    expect(moodForWorld(2)).toBe('valley');
-    expect(moodForWorld(undefined)).toBe('meadow');
-    expect(moodForWorld(null)).toBe('meadow');
-    expect(MOODS.meadow.skyTop).not.toBe(MOODS.valley.skyTop);
+  it('chapters map to moods (0 and 1 calm fog, 2 dusk, 3 night); the sandbox is the fog', () => {
+    expect(moodForWorld(0)).toBe('fog');
+    expect(moodForWorld(1)).toBe('fog');
+    expect(moodForWorld(2)).toBe('dusk');
+    expect(moodForWorld(3)).toBe('night');
+    expect(moodForWorld(undefined)).toBe('fog');
+    expect(moodForWorld(null)).toBe('fog');
+    expect(MOODS.fog.skyTop).not.toBe(MOODS.dusk.skyTop);
   });
 
   it('post-processing is next-only and never on low', () => {
@@ -581,7 +583,7 @@ describe('new look: moods, post tiers, island, tight camera fit', () => {
   });
 
   it('island faces point outward / down and the mesh is small', () => {
-    const g = buildIslandGeometry(3, MOODS.meadow);
+    const g = buildIslandGeometry(3, MOODS.fog);
     const pos = g.getAttribute('position');
     const nor = g.getAttribute('normal');
     let ok = 0;
@@ -793,14 +795,38 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     g.dispose();
   });
 
-  it('the Valley gets a bluer pale-blue tile than the Meadow', async () => {
+  it('every mood has three clearly distinguishable ground tiles (players read them) in muted tones', async () => {
     const { tilePalette } = await import('../src/render/boardNext');
-    const blueness = (c: number) => (c & 0xff) - ((c >> 16) & 0xff);
-    expect(blueness(tilePalette('valley')[1]!)).toBeGreaterThan(blueness(tilePalette('meadow')[1]!));
-    expect(tilePalette('valley')[0]).toBe(tilePalette('meadow')[0]);
+    const { Color } = await import('three');
+    for (const mood of ['fog', 'dusk', 'night'] as const) {
+      const tiles = tilePalette(mood);
+      expect(tiles).toHaveLength(3);
+      for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+          const a = new Color(tiles[i]!);
+          const b = new Color(tiles[j]!);
+          const d = Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+          expect(d, `${mood} ${i}-${j}`).toBeGreaterThan(0.025);
+        }
+        // Muted: no tile is a saturated primary.
+        const hsl = { h: 0, s: 0, l: 0 };
+        new Color(tiles[i]!).getHSL(hsl);
+        expect(hsl.s, `${mood} ${i} saturation`).toBeLessThan(0.45);
+      }
+    }
   });
 
-  it('piece materials follow the tier: clearcoat plastic on medium/high, none on low; glass lift tube stays transparent', async () => {
+  it('the island is a clean plinth: one flat apron around the tiles, then near-vertical stone', () => {
+    const g = buildIslandGeometry(3, MOODS.fog);
+    const pos = g.getAttribute('position');
+    let minY = 0;
+    for (let i = 0; i < pos.count; i++) minY = Math.min(minY, pos.getY(i));
+    expect(minY).toBeLessThan(-4);
+    expect(minY).toBeGreaterThan(-5);
+    g.dispose();
+  });
+
+  it('piece materials follow the tier: satin ceramic (light clearcoat) on medium/high, none on low; glass lift tube stays transparent', async () => {
     const { NextPieces } = await import('../src/render/pieceNext');
     const { PieceMeshFactory } = await import('../src/render/pieceMesh');
     const types = ['start', 'goal', 'straight', 'curve', 'drop', 'lift', 'cannon', 'catcher', 'trampoline'] as const;
@@ -824,7 +850,7 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
           expect(m.transmission ?? 0).toBe(0); // pieces never use transmission
           if (q === 'low') expect(m.isMeshPhysicalMaterial).toBeFalsy();
         }
-        if (q !== 'low') expect([...mats].some((m) => (m as import('three').MeshPhysicalMaterial).clearcoat > 0.5)).toBe(true);
+        if (q !== 'low') expect([...mats].some((m) => (m as import('three').MeshPhysicalMaterial).clearcoat > 0.2)).toBe(true);
       }
       np.dispose();
     }
@@ -837,7 +863,7 @@ describe('new look: pieces, terrain, water, marble (scope 2)', () => {
     f.dispose();
   });
 
-  it('glass marble: clear shell over a swirl core on medium/high, never transmissive (it re-draws the scene); reflective sphere on low', async () => {
+  it('glass marble: clear shell over a small colour core on medium/high, never transmissive (it re-draws the scene); reflective sphere on low', async () => {
     const { buildNextMarble } = await import('../src/render/marbleNext');
     const hi = buildNextMarble('high', null);
     const m = hi.material as import('three').MeshPhysicalMaterial;

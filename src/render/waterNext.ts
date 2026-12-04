@@ -23,10 +23,10 @@ export interface WaterHex {
 /** Hex radius of the water discs: reaches the shared tile border so there is no gap. */
 export const WATER_R = 1.0;
 
-const DEEP = 0x1f78ec;
-const SHALLOW = 0x62e2e6;
-const FOAM = 0xf2fbff;
-const SKY = 0xbfe6ff;
+const DEEP = 0x35708f;
+const SHALLOW = 0x93c0bd;
+const FOAM = 0xf0f3ef;
+const SKY = 0xcdd9e2;
 
 // --- Gerstner waves (world space) --------------------------------------------------------------
 

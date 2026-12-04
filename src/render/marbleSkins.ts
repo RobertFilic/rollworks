@@ -1,17 +1,15 @@
 /**
- * Marble skins of the 'next' look (and the classic colour variants). Each skin builds the same
- * parts as the cherry marble (an outer sphere, at most one extra mesh, the dark outline hull), so
- * a marble never costs more draw calls than today's. Textures are procedural canvases; without a
- * DOM (tests) the materials fall back to flat colours.
+ * The six marble materials of the 'next' look: Glass, Steel, Obsidian, Porcelain, Brass, Aurora.
+ * Each skin builds an outer sphere, at most one extra mesh and the thin outline hull, so a marble
+ * never costs more draw calls than the glass. Textures are procedural canvases; without a DOM
+ * (tests) the materials fall back to flat colours.
  */
 import {
   CanvasTexture,
-  DoubleSide,
   Mesh,
-  MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
-  RingGeometry,
   SphereGeometry,
   SRGBColorSpace,
   type Material,
@@ -19,7 +17,7 @@ import {
 } from 'three';
 import { MARBLE_RADIUS } from '../core/constants';
 import { marbleById, type MarbleDef, type MarbleId } from '../marbles/catalogue';
-import { addRim, buildNextMarble, buildOutline, swirlTexture, type NextMarble } from './marbleNext';
+import { addRim, buildNextMarble, buildOutline, type NextMarble } from './marbleNext';
 import type { Quality } from './settings';
 
 // ---- tiny deterministic noise --------------------------------------------------------------
@@ -93,80 +91,66 @@ function paint(fn: (u: number, v: number, px: number, py: number, pz: number) =>
   return t;
 }
 
-/** Wood: growth rings round the axis, warped by noise, with fine pores. */
-export function woodTexture(light: number, dark: number): CanvasTexture | null {
+/** Brushed metal: fine streaks round the axis in two values of the base, so the highlight looks combed. */
+export function brushedTexture(light: number, dark: number, seed = 5): CanvasTexture | null {
   const a = rgb(light);
   const b = rgb(dark);
   return paint((_u, _v, x, y, z) => {
-    const warp = fbm(x * 2.2, y * 2.2, z * 2.2, 3) * 2.4;
-    const ring = Math.sin((y * 5.5 + warp) * Math.PI * 2);
-    const k = 0.5 + 0.5 * ring;
-    const pores = noise3(x * 38, y * 6, z * 38, 9);
-    const m = Math.min(1, Math.max(0, k * k * 0.85 + (pores > 0.82 ? 0.25 : 0)));
-    const col = mix(a, b, m);
-    const sh = 0.94 + 0.12 * noise3(x * 9, y * 9, z * 9, 5);
-    return [col[0] * sh, col[1] * sh, col[2] * sh];
-  });
-}
-
-/** Planet: ocean, continents with a sandy shore, polar caps and soft clouds. Seamless round the sphere. */
-export function planetTexture(ocean: number, land: number): CanvasTexture | null {
-  const sea = rgb(ocean);
-  const deep = mix(sea, [8, 24, 90], 0.45);
-  const grass = rgb(land);
-  const hill = mix(grass, [40, 110, 60], 0.5);
-  const sand: RGB = [236, 214, 150];
-  return paint((_u, _v, x, y, z) => {
-    const n = fbm(x * 1.7 + 3, y * 1.7, z * 1.7, 21);
-    let col: RGB = mix(deep, sea, Math.min(1, n * 1.6));
-    if (n > 0.52) {
-      const e = Math.min(1, (n - 0.52) / 0.12);
-      col = mix(sand, mix(grass, hill, Math.min(1, (n - 0.6) / 0.15)), e);
-    }
-    if (Math.abs(y) > 0.86) col = mix(col, [245, 250, 255], Math.min(1, (Math.abs(y) - 0.86) / 0.07));
-    const cl = fbm(x * 2.6 + 11, y * 3.2, z * 2.6, 44);
-    const c = Math.min(1, Math.max(0, (cl - 0.56) / 0.12)) * 0.85;
-    return mix(col, [255, 255, 255], c);
-  });
-}
-
-/** Gold: warm brushed variation with a scatter of bright glints. */
-export function goldTexture(base: number, hi: number): CanvasTexture | null {
-  const a = rgb(base);
-  const b = rgb(hi);
-  const dark = mix(a, [200, 140, 0], 0.45);
-  return paint((_u, _v, x, y, z) => {
-    const n = fbm(x * 3, y * 3, z * 3, 61);
-    let col = mix(dark, a, Math.min(1, n * 1.5));
-    col = mix(col, b, Math.max(0, n - 0.62) * 2.4);
-    const g = hash3(Math.floor(x * 60), Math.floor(y * 60), Math.floor(z * 60), 77);
-    if (g > 0.965) col = mix(col, [255, 255, 255], 0.9);
+    // Streaks follow lines of latitude: noise varies strongly with y, weakly around.
+    const n = noise3(x * 3, y * 90, z * 3, seed) * 0.6 + noise3(x * 7, y * 30, z * 7, seed + 3) * 0.4;
+    const col = mix(b, a, 0.25 + n * 0.75);
     return col;
   });
 }
 
-const GLASS_BANDS: ReadonlyArray<RGB> = [
-  [30, 150, 255], // blue
-  [255, 255, 255], // white swirl
-  [110, 220, 255], // aqua
-  [10, 90, 225], // deep blue
-];
+/** Porcelain: glazed white with a single blue line on a tilted great circle that wavers a hair. */
+export function porcelainTexture(white: number, blue: number): CanvasTexture | null {
+  const w = rgb(white);
+  const c = rgb(blue);
+  const n = [0.34, 0.9, 0.28];
+  const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
+  return paint((_u, _v, x, y, z) => {
+    const d = (x * n[0]! + y * n[1]! + z * n[2]!) / nl + (noise3(x * 6, y * 6, z * 6, 31) - 0.5) * 0.012;
+    const line = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(d) - 0.022) / 0.012)));
+    const gl = 0.96 + 0.04 * noise3(x * 5, y * 5, z * 5, 9);
+    const base = mix(w, [w[0] * gl, w[1] * gl, w[2] * gl], 1);
+    return mix(base, c, line);
+  });
+}
 
-/** The cherry marble keeps its dedicated builder; every other skin is built here. */
+/** Aurora: slow drifting bands of teal, violet, rose and pale gold. */
+export function auroraTexture(a: number, b: number, c: number): CanvasTexture | null {
+  const A = rgb(a);
+  const B = rgb(b);
+  const C = rgb(c);
+  const gold: RGB = [242, 222, 178];
+  return paint((_u, _v, x, y, z) => {
+    const n = fbm(x * 1.6 + 2, y * 1.6, z * 1.6, 71) * 3 + y * 1.2;
+    const t = n - Math.floor(n);
+    const k = t * 4;
+    const i = Math.floor(k);
+    const f = smooth(k - i);
+    const stops = [A, B, C, gold, A];
+    return mix(stops[i]!, stops[i + 1]!, f);
+  });
+}
+
+/** Per-id builder; the glass is the shared one in marbleNext. */
 export function buildSkin(id: MarbleId, quality: Quality, env: Texture | null): NextMarble {
   const def = marbleById(id);
-  if (def.id === 'cherry') return buildNextMarble(quality, env);
   switch (def.id) {
-    case 'glass':
-      return buildGlass(def, quality, env);
-    case 'wood':
-      return buildWood(def, quality, env);
-    case 'planet':
-      return buildPlanet(def, quality, env);
-    case 'jelly':
-      return buildJelly(def, quality, env);
+    case 'steel':
+      return buildMetal(def, quality, env, 0xe9edf0, 0x8d96a0, 0xb9c1c9);
+    case 'brass':
+      return buildMetal(def, quality, env, 0xf1d9a0, 0xa97830, 0xe3c98a);
+    case 'obsidian':
+      return buildObsidian(def, quality, env);
+    case 'porcelain':
+      return buildPorcelain(def, quality, env);
+    case 'aurora':
+      return buildAurora(def, quality, env);
     default:
-      return buildGold(def, quality, env);
+      return buildNextMarble(quality, env, def.next.base, def.next.extra);
   }
 }
 
@@ -175,10 +159,11 @@ interface Parts {
   material: Material;
   core: Mesh | null;
   disposables: Array<{ dispose(): void } | null>;
+  hull?: { outline: Mesh; dispose(): void };
 }
 
 function finish(p: Parts): NextMarble {
-  const hull = buildOutline();
+  const hull = p.hull ?? buildOutline();
   return {
     geometry: p.geometry,
     material: p.material,
@@ -193,130 +178,50 @@ function finish(p: Parts): NextMarble {
   };
 }
 
-function buildGlass(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
-  const swirl = swirlTexture(GLASS_BANDS);
-  const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
-  if (quality === 'low') {
-    const material = new MeshStandardMaterial({
-      color: swirl ? 0xffffff : def.next.base,
-      map: swirl,
-      emissive: 0xffffff,
-      emissiveMap: swirl,
-      emissiveIntensity: 0.2,
-      roughness: 0.04,
-      metalness: 0.1,
-      envMap: env,
-      envMapIntensity: def.next.envIntensity,
-    });
-    addRim(material, 3.2, 0.5);
-    return finish({ geometry, material, core: null, disposables: [swirl] });
-  }
-  // Clear shell with a strong highlight over a blue-white swirl core (no transmission pass).
-  const material = new MeshStandardMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.16,
-    roughness: 0.02,
-    metalness: 0,
-    envMap: env,
-    envMapIntensity: def.next.envIntensity,
-    depthWrite: false,
-  });
-  addRim(material, 3.4, 0.6);
-  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.94, 20, 14);
-  const coreMat = new MeshStandardMaterial({
-    color: swirl ? 0xffffff : def.next.base,
-    map: swirl,
-    emissive: 0xffffff,
-    emissiveMap: swirl,
-    emissiveIntensity: 0.4,
-    roughness: 0.3,
-    metalness: 0,
-  });
-  return finish({ geometry, material, core: new Mesh(coreGeo, coreMat), disposables: [coreGeo, coreMat, swirl] });
-}
-
-function buildWood(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
-  const map = woodTexture(def.next.extra, def.next.accent);
+function buildMetal(def: MarbleDef, quality: Quality, env: Texture | null, hi: number, lo: number, tint: number): NextMarble {
+  const map = brushedTexture(hi, lo, def.id === 'brass' ? 11 : 5);
   const geometry = new SphereGeometry(MARBLE_RADIUS, quality === 'low' ? 18 : 24, quality === 'low' ? 12 : 16);
   const material = new MeshStandardMaterial({
-    color: map ? 0xffffff : def.next.base,
+    color: map ? tint : def.next.base,
     map,
-    emissive: 0xffffff,
-    emissiveMap: map,
-    emissiveIntensity: 0.1,
     roughness: def.next.roughness,
-    metalness: 0,
+    metalness: def.next.metalness,
     envMap: env,
     envMapIntensity: def.next.envIntensity,
   });
   return finish({ geometry, material, core: null, disposables: [map] });
 }
 
-function buildPlanet(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
-  const map = planetTexture(def.next.base, def.next.extra);
+function buildObsidian(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
   const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
-  const material = new MeshStandardMaterial({
-    color: map ? 0xffffff : def.next.base,
-    map,
-    emissive: 0xffffff,
-    emissiveMap: map,
-    emissiveIntensity: 0.4,
-    roughness: def.next.roughness,
-    metalness: 0,
-    envMap: env,
-    envMapIntensity: def.next.envIntensity,
-  });
-  addRim(material, 3, 0.35);
-  const disposables: Array<{ dispose(): void } | null> = [map];
-  let core: Mesh | null = null;
-  if (quality !== 'low') {
-    // A tiny tilted ring (the extra mesh, in the slot the cherry's core uses).
-    const ringGeo = new RingGeometry(MARBLE_RADIUS * 1.32, MARBLE_RADIUS * 1.62, 36);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new MeshBasicMaterial({ color: 0xf6dfa4, side: DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
-    core = new Mesh(ringGeo, ringMat);
-    core.rotation.set(0.38, 0, 0.3);
-    disposables.push(ringGeo, ringMat);
-  }
-  return finish({ geometry, material, core, disposables });
+  const common = { color: def.next.base, roughness: def.next.roughness, metalness: def.next.metalness, envMap: env, envMapIntensity: def.next.envIntensity };
+  const material =
+    quality === 'low'
+      ? new MeshStandardMaterial(common)
+      : new MeshPhysicalMaterial({ ...common, clearcoat: 1, clearcoatRoughness: 0.04, reflectivity: 0.7 });
+  // A cool sheen at the edge keeps the black readable on dark tiles.
+  addRim(material as MeshStandardMaterial, 2.4, 0.5, [0.45, 0.55, 0.8]);
+  // A paler hull for a black body: the line against the ground stays visible.
+  const hull = buildOutline(0x8f9bb4, 0.42);
+  return finish({ geometry, material, core: null, disposables: [], hull });
 }
 
-function buildJelly(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
+function buildPorcelain(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
+  const map = porcelainTexture(def.next.base, def.next.accent);
   const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
-  const material = new MeshStandardMaterial({
-    color: def.next.base,
-    emissive: def.next.extra,
-    emissiveIntensity: 0.5,
-    transparent: true,
-    opacity: quality === 'low' ? 0.9 : 0.62,
-    roughness: def.next.roughness,
-    metalness: 0,
-    envMap: env,
-    envMapIntensity: def.next.envIntensity,
-    depthWrite: false,
-  });
-  addRim(material, 2.6, 0.45);
-  if (quality === 'low') return finish({ geometry, material, core: null, disposables: [] });
-  // A brighter heart inside, like a sweet in jelly.
-  const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.58, 16, 12);
-  const coreMat = new MeshStandardMaterial({ color: def.next.accent, emissive: def.next.accent, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0 });
-  return finish({ geometry, material, core: new Mesh(coreGeo, coreMat), disposables: [coreGeo, coreMat] });
+  const common = { color: map ? 0xffffff : def.next.base, map, roughness: def.next.roughness, metalness: 0, envMap: env, envMapIntensity: def.next.envIntensity };
+  const material = quality === 'low' ? new MeshStandardMaterial(common) : new MeshPhysicalMaterial({ ...common, clearcoat: 0.8, clearcoatRoughness: 0.08 });
+  return finish({ geometry, material, core: null, disposables: [map] });
 }
 
-function buildGold(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
-  const map = goldTexture(def.next.base, def.next.accent);
+function buildAurora(def: MarbleDef, quality: Quality, env: Texture | null): NextMarble {
+  const map = auroraTexture(def.next.base, def.next.accent, def.next.extra);
   const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
-  const material = new MeshStandardMaterial({
-    color: map ? 0xffffff : def.next.base,
-    map,
-    emissive: 0xffc400,
-    emissiveMap: map,
-    emissiveIntensity: 0.35,
-    roughness: def.next.roughness,
-    metalness: def.next.metalness,
-    envMap: env,
-    envMapIntensity: quality === 'low' ? def.next.envIntensity * 0.8 : def.next.envIntensity,
-  });
+  const common = { color: map ? 0xffffff : def.next.base, map, roughness: def.next.roughness, metalness: def.next.metalness, envMap: env, envMapIntensity: def.next.envIntensity };
+  const material =
+    quality === 'low'
+      ? new MeshStandardMaterial({ ...common, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.15 })
+      : new MeshPhysicalMaterial({ ...common, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 520, clearcoat: 0.6, clearcoatRoughness: 0.06 });
+  addRim(material as MeshStandardMaterial, 3, 0.35, [0.8, 0.9, 1.0]);
   return finish({ geometry, material, core: null, disposables: [map] });
 }

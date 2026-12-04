@@ -14,12 +14,17 @@ import {
   tutorialSeen,
   TutorialMachine,
   type BuildView,
+  type GuideLevel,
   type TutorialStorage,
 } from '../src/ui/tutorialLogic';
 
-const level = (id: string) => LEVELS.find((l) => l.id === id)!;
 const put = (id: string, type: TrayPieceType, q: number, r: number, rot: Placement['rot']): Placement => ({ id, type, q, r, level: 0, rot });
 
+/** Synthetic introduction levels (the real chapter-0 data is owned by the levels agent and may change). */
+const intro1: GuideLevel = { id: 'w0-01', world: 0, order: 1, solution: [put('s1', 'straight', 1, 0, 1)] };
+const intro2: GuideLevel = { id: 'w0-02', world: 0, order: 2, solution: [put('c1', 'curve', 1, 0, 2), put('s2', 'straight', 2, -1, 0)] };
+const intro3: GuideLevel = { id: 'w0-03', world: 0, order: 3, solution: [put('c2', 'curve', 0, 1, 4), put('s3', 'straight', 1, 1, 1), put('c3', 'curve', 2, 1, 5)] };
+const ground: GuideLevel = { id: 'w1-04', world: 1, order: 4, solution: [put('g1', 'straight', 1, 0, 0)] };
 function view(p: Partial<BuildView> & { tool: Tool }): BuildView {
   return { placed: [], activeId: null, remaining: () => 5, played: false, ...p };
 }
@@ -39,19 +44,24 @@ const blocked: TutorialStorage = {
 
 beforeEach(() => resetTutorialMemory());
 
-describe('tutorial plans', () => {
-  it('exists for w1-01..03 only', () => {
-    expect(['w1-01', 'w1-02', 'w1-03'].every(hasTutorial)).toBe(true);
-    expect(hasTutorial('w1-04')).toBe(false);
-    expect(hasTutorial('w2-02')).toBe(false);
-    for (const id of ['w1-01', 'w1-02', 'w1-03']) expect(planFor(id, level(id).solution)).not.toBeNull();
-    expect(planFor('w2-02', level('w2-02').solution)).toBeNull();
+describe('guide plans', () => {
+  it('exist for the introduction chapter only (looked up by chapter, not by id)', () => {
+    expect([intro1, intro2, intro3].every(hasTutorial)).toBe(true);
+    expect(hasTutorial(ground)).toBe(false);
+    expect(hasTutorial({ world: 2 })).toBe(false);
+    expect(hasTutorial({ world: 3 })).toBe(false);
+    for (const l of [intro1, intro2, intro3]) expect(planFor(l)).not.toBeNull();
+    expect(planFor(ground)).toBeNull();
+    // Whatever the ids become, a level in chapter 0 is guided and a real level from another chapter is not.
+    const real = LEVELS.filter((l) => l.world === 0);
+    for (const l of real) expect(planFor(l)).not.toBeNull();
+    for (const l of LEVELS.filter((x) => x.world !== 0)) expect(planFor(l)).toBeNull();
   });
 
-  it('guides every piece in w1-01 and only the first in w1-02 and w1-03', () => {
-    expect(planFor('w1-01', level('w1-01').solution)!.guided).toHaveLength(level('w1-01').solution.length);
-    expect(planFor('w1-02', level('w1-02').solution)!.guided).toEqual([level('w1-02').solution[0]]);
-    expect(planFor('w1-03', level('w1-03').solution)!.guided).toHaveLength(1);
+  it('guides every piece of the first level and only the first piece of the next ones', () => {
+    expect(planFor(intro1)!.guided).toHaveLength(intro1.solution.length);
+    expect(planFor(intro2)!.guided).toEqual([intro2.solution[0]]);
+    expect(planFor(intro3)!.guided).toHaveLength(1);
   });
 
   it('a straight is the same turned half way round, a curve is not', () => {
@@ -61,12 +71,12 @@ describe('tutorial plans', () => {
   });
 });
 
-describe('step machine, w1-01', () => {
-  const sol = level('w1-01').solution; // one straight
+describe('step machine, first introduction level', () => {
+  const sol = intro1.solution; // one straight
   const target = sol[0]!;
 
   it('tool -> place -> play, following what the child does', () => {
-    const m = new TutorialMachine(planFor('w1-01', sol)!);
+    const m = new TutorialMachine(planFor(intro1)!);
     // Another tool is selected: point at the tray button.
     expect(m.update(view({ tool: 'erase' })).kind).toBe('tool');
     // Wrong things don't advance it.
@@ -86,7 +96,7 @@ describe('step machine, w1-01', () => {
   });
 
   it('asks to turn a piece that sits right but points wrong, until it matches', () => {
-    const m = new TutorialMachine(planFor('w1-01', sol)!);
+    const m = new TutorialMachine(planFor(intro1)!);
     const turned = put('p1', 'straight', target.q, target.r, ((target.rot + 1) % 6) as Placement['rot']);
     const step = m.update(view({ tool: 'straight', placed: [turned], activeId: 'p1' }));
     expect(step).toMatchObject({ kind: 'turn', taps: 2, active: true });
@@ -97,24 +107,24 @@ describe('step machine, w1-01', () => {
   });
 
   it('points at Reset when the tray has none left to place', () => {
-    const m = new TutorialMachine(planFor('w1-01', sol)!);
+    const m = new TutorialMachine(planFor(intro1)!);
     const wrong = [put('a', 'straight', 2, 0, 0), put('b', 'straight', -2, 0, 0)];
     expect(m.update(view({ tool: 'straight', placed: wrong, remaining: () => 0 })).kind).toBe('reset');
   });
 
   it('can be skipped', () => {
-    const m = new TutorialMachine(planFor('w1-01', sol)!);
+    const m = new TutorialMachine(planFor(intro1)!);
     m.skip();
     expect(m.update(view({ tool: 'erase' })).kind).toBe('done');
   });
 });
 
-describe('step machine, w1-02', () => {
-  const sol = level('w1-02').solution; // curve, then straight
+describe('step machine, second introduction level', () => {
+  const sol = intro2.solution; // curve, then straight
   const [curve, straight] = sol as [Placement, Placement];
 
   it('walks through the first piece only, then lets them try', () => {
-    const m = new TutorialMachine(planFor('w1-02', sol)!);
+    const m = new TutorialMachine(planFor(intro2)!);
     // The tray opens on Straight; the guide wants the Curve first.
     expect(m.update(view({ tool: 'straight' }))).toMatchObject({ kind: 'tool', type: 'curve' });
     expect(m.update(view({ tool: 'curve' }))).toMatchObject({ kind: 'place', type: 'curve' });
@@ -125,14 +135,14 @@ describe('step machine, w1-02', () => {
   });
 
   it('points at Play once the whole level happens to be built, if still going', () => {
-    const m = new TutorialMachine(planFor('w1-02', sol)!);
+    const m = new TutorialMachine(planFor(intro2)!);
     const c = put('c', 'curve', curve.q, curve.r, curve.rot);
     const s = put('s', 'straight', straight.q, straight.r, straight.rot);
     expect(m.update(view({ tool: 'straight', placed: [c, s] })).kind).toBe('play');
   });
 
   it('treats a rotated curve as not yet right', () => {
-    const m = new TutorialMachine(planFor('w1-02', sol)!);
+    const m = new TutorialMachine(planFor(intro2)!);
     const c = put('c', 'curve', curve.q, curve.r, ((curve.rot + 3) % 6) as Placement['rot']);
     expect(m.update(view({ tool: 'curve', placed: [c], activeId: 'c' }))).toMatchObject({ kind: 'turn', taps: 3 });
   });
@@ -141,36 +151,36 @@ describe('step machine, w1-02', () => {
 describe('remembered per device', () => {
   it('remembers a seen tutorial, per level', () => {
     const store = memStore();
-    expect(tutorialSeen('w1-01', store)).toBe(false);
-    markTutorialSeen('w1-01', store);
-    expect(tutorialSeen('w1-01', store)).toBe(true);
-    expect(tutorialSeen('w1-02', store)).toBe(false);
-    markTutorialSeen('w1-02', store);
-    expect(tutorialSeen('w1-01', store)).toBe(true);
+    expect(tutorialSeen('w0-01', store)).toBe(false);
+    markTutorialSeen('w0-01', store);
+    expect(tutorialSeen('w0-01', store)).toBe(true);
+    expect(tutorialSeen('w0-02', store)).toBe(false);
+    markTutorialSeen('w0-02', store);
+    expect(tutorialSeen('w0-01', store)).toBe(true);
   });
 
   it('survives blocked storage (this visit only) without throwing', () => {
-    expect(tutorialSeen('w1-01', blocked)).toBe(false);
-    expect(() => markTutorialSeen('w1-01', blocked)).not.toThrow();
-    expect(tutorialSeen('w1-01', blocked)).toBe(true);
-    expect(tutorialSeen('w1-03', blocked)).toBe(false);
-    expect(tutorialSeen('w1-01', null)).toBe(true);
+    expect(tutorialSeen('w0-01', blocked)).toBe(false);
+    expect(() => markTutorialSeen('w0-01', blocked)).not.toThrow();
+    expect(tutorialSeen('w0-01', blocked)).toBe(true);
+    expect(tutorialSeen('w0-03', blocked)).toBe(false);
+    expect(tutorialSeen('w0-01', null)).toBe(true);
   });
 
   it('ignores corrupt stored data', () => {
     const store: TutorialStorage = { getItem: () => '{nope', setItem: () => undefined };
-    expect(tutorialSeen('w1-01', store)).toBe(false);
+    expect(tutorialSeen('w0-01', store)).toBe(false);
   });
 });
 
 describe('hints after misses', () => {
-  const sol = level('w2-02').solution;
+  const sol = (LEVELS.find((l) => l.solution.length >= 2) ?? { solution: intro3.solution }).solution;
 
-  it('needs two misses in a row, and a win or a new level starts over', () => {
+  it('the Hint is available from the first miss on, and a win or a new level starts over', () => {
     const t = new MissTracker();
     expect(t.needsHelp).toBe(false);
     t.miss();
-    expect(t.needsHelp).toBe(false);
+    expect(t.needsHelp).toBe(true);
     t.miss();
     expect(t.needsHelp).toBe(true);
     t.reset();

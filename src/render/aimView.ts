@@ -13,10 +13,10 @@ const ARC_DOTS = 14;
 const RING_DOTS = 16;
 const PER_AIM = ARC_DOTS + RING_DOTS;
 const RING_R = CATCHER_RADIUS * 0.78;
-const GREEN = new Color(0x38d66b);
+const GREEN = new Color(0x7fb59a);
 const WHITE = new Color(0xffffff);
-const AIM_WHITE = new Color(0xffe27a);
-const RED = new Color(0xff3b30);
+const AIM_WHITE = new Color(0xf0dca4);
+const RED = new Color(0xc4605a);
 /** Half-length of the red cross (world units); 6 dots per diagonal + the centre = 13 <= RING_DOTS. */
 const X_SIZE = 0.42;
 const HALO = 1.55;
@@ -26,7 +26,7 @@ export class AimView {
   private readonly mesh: InstancedMesh;
   /** Dark soft halo behind every dot so they read on pale tiles and bright water. */
   private readonly halo: InstancedMesh;
-  private readonly haloMat = new MeshBasicMaterial({ color: 0x262a63, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false, fog: false });
+  private readonly haloMat = new MeshBasicMaterial({ color: 0x1f262e, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, fog: false });
   private readonly geo = new SphereGeometry(1, 8, 6);
   private readonly mat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false, fog: false });
   private aims: Aim[] = [];

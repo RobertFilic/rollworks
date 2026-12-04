@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BELL_H, BELL_SCALE, BellsView, bellGeometry, postAngle } from '../src/render/bells';
-import { MOODS, moodForWorld, paletteMood } from '../src/render/mood';
+import { MOODS, moodForWorld } from '../src/render/mood';
 
 describe('bells', () => {
   it('are at least 1.4x the first size (1.45)', () => {
@@ -31,14 +31,15 @@ describe('bells', () => {
   });
 });
 
-describe('music mood', () => {
-  it('world 3 has its own lavender-pink mood with notes; others unchanged', () => {
-    expect(moodForWorld(3)).toBe('music');
-    expect(moodForWorld(1)).toBe('meadow');
-    expect(moodForWorld(2)).toBe('valley');
-    expect(MOODS.music.skyTop).not.toBe(MOODS.meadow.skyTop);
-    expect(MOODS.music.notes).toBeDefined();
-    expect(MOODS.meadow.notes).toBeUndefined();
-    expect(paletteMood('music')).toBe('meadow');
+describe('chapter moods', () => {
+  it('Resonance (world 3) has its own deep night mood with motes; the others stay calm and light', () => {
+    expect(moodForWorld(3)).toBe('night');
+    expect(moodForWorld(0)).toBe('fog');
+    expect(moodForWorld(1)).toBe('fog');
+    expect(moodForWorld(2)).toBe('dusk');
+    expect(MOODS.night.skyTop).not.toBe(MOODS.fog.skyTop);
+    expect(MOODS.night.motes).toBeDefined();
+    expect(MOODS.fog.motes).toBeUndefined();
+    expect(MOODS.dusk.motes).toBeUndefined();
   });
 });
