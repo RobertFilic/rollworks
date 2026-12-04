@@ -1,6 +1,7 @@
 # Rollworks — agent operating manual
 
-3D hex marble-run puzzle game for kids aged 6–9. TypeScript + Vite + three.js, web first.
+3D hex marble-run puzzle game for **young adults (about 16–30)**, minimal premium style. TypeScript + Vite + three.js, web first.
+(Until 2026-12-04 it targeted kids 6–9; see docs/plans/young-adults.md for the pivot.)
 Living plan: "3D marble run game — build plan" (Claude Doc, owned by the creative director).
 
 ## Read before every task
@@ -20,7 +21,7 @@ Chief of Staff → Leads → Sub-agents → Prioritized queue → Creative direc
 - **Determinism.** Simulation code is pure TS: no `Math.random`, no `Date`, no frame-time dependence. Fixed timestep `SIM_DT`.
 - **Every level must be solvable.** Level files store a solution; tests replay it.
 - **Humans judge the fun.** Agents test correctness; playtests decide everything else.
-- **Kid-facing text** comes in English and Slovenian (`en`, `sl`).
+- **Player-facing text** comes in English and Slovenian (`en`, `sl`).
 - **Max 3 tray piece types** until the phase 2 playtest gate passes.
 
 ## Commands
