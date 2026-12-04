@@ -956,16 +956,21 @@ describe('EventFx', () => {
   });
 
   it('maps every event kind to effects', () => {
-    expect(fxFor(ev('launch'))).toEqual(expect.arrayContaining(['cannon-recoil', 'smoke', 'shake', 'slowmo', 'eyes-wide']));
-    expect(fxFor(ev('bounce'))).toEqual(expect.arrayContaining(['tramp-rebound', 'slowmo', 'eyes-wide']));
+    expect(fxFor(ev('launch'))).toEqual(expect.arrayContaining(['cannon-recoil', 'smoke', 'shake', 'slowmo']));
+    expect(fxFor(ev('bounce'))).toEqual(expect.arrayContaining(['tramp-rebound', 'slowmo']));
     expect(fxFor(ev('catch'))).toContain('catcher-swirl');
     expect(fxFor(ev('land'))).toContain('dust');
-    expect(fxFor(ev('goal'))).toEqual(expect.arrayContaining(['confetti', 'orbit', 'eyes-happy']));
-    expect(fxFor(ev('splash'))).toEqual(expect.arrayContaining(['splash', 'eyes-grumpy']));
-    expect(fxFor(ev('hit-wall'))).toEqual(expect.arrayContaining(['bonk', 'eyes-grumpy']));
-    expect(fxFor(ev('fell'))).toContain('eyes-grumpy');
-    expect(fxFor(ev('enter-piece', 'a', 'straight'))).toEqual(['eyes-normal']);
-    expect(fxFor(ev('enter-piece', 'a', 'lift'))).toEqual(expect.arrayContaining(['lift-spin', 'eyes-dizzy']));
+    expect(fxFor(ev('goal'))).toEqual(expect.arrayContaining(['solve-ripple', 'orbit']));
+    expect(fxFor(ev('splash'))).toEqual(expect.arrayContaining(['splash']));
+    expect(fxFor(ev('hit-wall'))).toEqual(expect.arrayContaining(['bonk']));
+    expect(fxFor(ev('fell'))).toContain('dust');
+    expect(fxFor(ev('enter-piece', 'a', 'straight'))).toEqual([]);
+    expect(fxFor(ev('enter-piece', 'a', 'lift'))).toEqual(expect.arrayContaining(['lift-spin']));
+  });
+
+  it('has no leftover eyes effects', () => {
+    const kinds: SimEvent['kind'][] = ['enter-piece', 'take-off', 'launch', 'bounce', 'catch', 'land', 'goal', 'splash', 'hit-wall', 'bell', 'wrong-tune', 'fell', 'stuck', 'timeout'];
+    for (const k of kinds) expect(fxFor(ev(k)).some((f) => f.startsWith('eyes') || f === ('confetti' as string))).toBe(false);
   });
 
   it('keeps the lift spinning until the marble is on another piece', () => {

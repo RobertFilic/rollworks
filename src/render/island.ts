@@ -7,7 +7,6 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -158,7 +157,6 @@ export class Island {
       opacity: 0.22,
       depthWrite: false,
       fog: false,
-      side: DoubleSide,
     });
     const blob = new Mesh(this.shadowGeo, this.shadowMat);
     const size = radius * 3.4 + 6;

@@ -306,7 +306,9 @@ function boot(): void {
       ui.setTray(state);
       ui.setTrayRotation(state.rotation, gs.iso.step);
     });
-    gs.setMood(moodForWorld(lv?.world));
+    const mood = moodForWorld(lv?.world);
+    gs.setMood(mood);
+    document.body.dataset.mood = mood;
     sound.setBed(lv?.world ?? 1);
     gs.setBoard(state.radius, state.terrain);
     // Bells after setBoard, which clears them.
@@ -443,9 +445,7 @@ function boot(): void {
         tutorial.onWin();
         const used = state.placedCount();
         const hintUsed = tutorial.hintUsed;
-        // The hint caps a level at two marks (starsFor applies it too once it takes the 4th argument).
-        const base = (starsFor as (l: LevelFile, reached: boolean, used: number, hint?: boolean) => 0 | 1 | 2 | 3)(lv, true, used, hintUsed);
-        const stars = hintUsed ? Math.min(2, base) : base;
+        const stars = starsFor(lv, true, used, hintUsed);
         const before = totalStars(levelIds);
         recordStars(lv.id, stars);
         // Crossing a threshold unlocks a marble (the best one if several at once).

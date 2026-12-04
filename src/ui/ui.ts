@@ -4,7 +4,8 @@ import { TRAY_PIECES } from '../track/pieces';
 import type { BuildState, Tool } from '../build/buildState';
 import { PIECE_COLORS, cssColor } from '../render/palette';
 import { ICONS, markSvg } from './icons';
-import { getLang, onLangChange, t, worldName, type StringKey } from './i18n';
+import { getLang, onLangChange, t, type StringKey } from './i18n';
+import { chapterName } from './chapters';
 import './ui.css';
 
 /**
@@ -271,7 +272,7 @@ export class GameUI {
     this.winLang = getLang();
     const lang = getLang();
     const marks = [1, 2, 3].map((i) => `<span class="ui-win-mark${i <= info.stars ? ' earned' : ''}" style="--i:${i - 1}">${markSvg(i <= info.stars)}</span>`).join('');
-    const where = this.levelInfo ? `${worldName(this.levelInfo.world)} · ${String(this.levelInfo.order).padStart(2, '0')}` : t('freeBuild');
+    const where = this.levelInfo ? `${chapterName(this.levelInfo.world, getLang())} · ${String(this.levelInfo.order).padStart(2, '0')}` : t('freeBuild');
     const name = this.levelInfo ? this.levelInfo.name[lang] : '';
     this.win.innerHTML = `<div class="ui-win-sheet" role="dialog" aria-live="polite"><div class="ui-win-where"></div><div class="ui-win-text"></div><div class="ui-win-marks" role="img"></div><div class="ui-win-note"></div><div class="ui-win-buttons"></div></div>`;
     this.win.querySelector('.ui-win-where')!.textContent = name ? `${where} — ${name}` : where;
@@ -372,7 +373,7 @@ export class GameUI {
     if (info) {
       this.levelLabel.innerHTML = '<span class="ui-level-name"></span><span class="ui-level-where"></span>';
       this.levelLabel.querySelector('.ui-level-name')!.textContent = info.name[getLang()];
-      this.levelLabel.querySelector('.ui-level-where')!.textContent = `${worldName(info.world)} · ${String(info.order).padStart(2, '0')}`;
+      this.levelLabel.querySelector('.ui-level-where')!.textContent = `${chapterName(info.world, getLang())} · ${String(info.order).padStart(2, '0')}`;
     } else {
       this.levelLabel.innerHTML = '<span class="ui-level-name"></span><span class="ui-level-where"></span>';
       this.levelLabel.querySelector('.ui-level-name')!.textContent = t('freeBuild');

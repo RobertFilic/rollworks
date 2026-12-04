@@ -7,6 +7,7 @@
  */
 import type { LevelFile } from '../core/types';
 import type { BuildState } from '../build/buildState';
+import { hintFor } from '../levels';
 import type { GameScene } from '../render/scene';
 import { ICONS } from './icons';
 import { onLangChange, t } from './i18n';
@@ -15,7 +16,7 @@ import {
   isCorrect,
   markTutorialSeen,
   MissTracker,
-  pickHint,
+  describeHint,
   planFor,
   tutorialSeen,
   TutorialMachine,
@@ -175,7 +176,8 @@ export class TutorialController {
     const level = this.host.level();
     if (!level) return;
     if (this.host.phase() !== 'building') this.host.stopRun();
-    const hint = pickHint(level.solution, this.host.state().placed);
+    const placed = this.host.state().placed;
+    const hint = describeHint(hintFor(level, placed), placed);
     if (!hint) return;
     // The guide (if any) gives way to the hint: one thing at a time.
     this.machine = null;

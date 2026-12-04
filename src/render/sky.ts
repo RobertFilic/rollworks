@@ -6,7 +6,6 @@
 import {
   BufferGeometry,
   Color,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
@@ -85,7 +84,7 @@ export class Sky {
   /** Motes of light (night only); hidden for other moods. */
   readonly motes: Group;
   private readonly moteGeo = new OctahedronGeometry(1, 0);
-  private readonly moteMat = new MeshBasicMaterial({ color: 0xd7ddff, side: DoubleSide, transparent: true, opacity: 0.8, fog: false });
+  private readonly moteMat = new MeshBasicMaterial({ color: 0xd7ddff, transparent: true, opacity: 0.8, fog: false });
   private readonly moteMesh: InstancedMesh;
   private quality: 'low' | 'medium' | 'high' = 'medium';
 

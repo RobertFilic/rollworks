@@ -51,8 +51,8 @@ export function bevelPlate(radius: number, y0: number, depth: number, hole = 0, 
     bevelThickness: bt,
     bevelSize: bt,
     bevelOffset: -bt,
-    bevelSegments: fine ? 3 : 1,
-    curveSegments: fine ? 5 : 3,
+    bevelSegments: 1,
+    curveSegments: fine ? 4 : 3,
   });
   g.rotateX(-Math.PI / 2);
   g.translate(0, y0 + bt, 0);

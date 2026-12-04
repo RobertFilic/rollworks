@@ -1,6 +1,6 @@
 /**
  * Pure logic for the introduction: which levels have a guide (the chapter-0 levels), the step
- * machine that follows what the player does, the miss counter, the hint picker and the
+ * machine that follows what the player does, the miss counter, the hint description and the
  * remembered-per-device flags. No DOM, no three.js: testable in node.
  */
 import type { Placement, Rot, TrayPieceType } from '../core/types';
@@ -145,25 +145,13 @@ export interface Hint {
 }
 
 /**
- * ONE solution piece the player hasn't got right yet. Prefers a piece that only needs turning,
- * then an empty hex, then one whose hex holds something else. Null when everything is right,
- * or in Free build (no solution).
+ * What it takes to get `target` (the solution piece the level's `hintFor` picked) right: turn a
+ * piece that is on its hex but crooked, or place it. Null when there is no target.
  */
-export function pickHint(solution: readonly Placement[] | null | undefined, placed: readonly Placement[]): Hint | null {
-  if (!solution) return null;
-  let best: { rank: number; hint: Hint } | null = null;
-  for (const target of solution) {
-    if (isCorrect(target, placed)) continue;
-    const same = placed.find((p) => sameSpot(p, target));
-    const occupied = placed.some((p) => p.q === target.q && p.r === target.r);
-    const rank = same ? 0 : occupied ? 2 : 1;
-    if (best && best.rank <= rank) continue;
-    best = {
-      rank,
-      hint: same ? { target, need: 'turn', taps: turnsNeeded(target.type, same.rot, target.rot) } : { target, need: 'place', taps: 0 },
-    };
-  }
-  return best ? best.hint : null;
+export function describeHint(target: Placement | null | undefined, placed: readonly Placement[]): Hint | null {
+  if (!target) return null;
+  const same = placed.find((p) => sameSpot(p, target));
+  return same ? { target, need: 'turn', taps: turnsNeeded(target.type, same.rot, target.rot) } : { target, need: 'place', taps: 0 };
 }
 
 /** Counts misses on one level; the first one brings the Hint button. */

@@ -111,8 +111,8 @@ export class RunFx {
       case 'dust':
         gs.particles.dust(p.x, p.y - MARBLE_RADIUS, p.z, 0.8);
         break;
-      case 'confetti':
-        // No confetti: the goal glows and a wave of light crosses the tiles.
+      case 'solve-ripple':
+        // The goal glows and a wave of light crosses the tiles.
         gs.particles.goalGlow(p.x, p.y - MARBLE_RADIUS, p.z);
         gs.solveRipple(p.x, p.z);
         break;
@@ -123,7 +123,6 @@ export class RunFx {
         this.cam.startOrbit({ x: p.x, y: p.y, z: p.z });
         break;
       default:
-        // The marble has no face: the eyes-* effects of the event table are ignored.
         break;
     }
   };

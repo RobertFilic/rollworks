@@ -17,7 +17,8 @@
   --line-strong: rgba(31, 38, 46, 0.3);
   --text-soft: rgba(31, 38, 46, 0.62);
   --hud-ink: var(--ink);
-  --hud-soft: var(--text-soft);
+  --hud-soft: rgba(31, 38, 46, 0.86);
+  --hud-shadow: none;
 
   --font-ui: 'Inter', 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', 'Inter', 'Helvetica Neue', system-ui, sans-serif;
@@ -29,7 +30,9 @@
   font-family: var(--font-ui);
 }
 body[data-chapter='2'] { --accent: var(--accent-2); }
-body[data-chapter='3'] { --accent: #a597d6; --hud-ink: #eceef8; --hud-soft: rgba(236, 238, 248, 0.62); }
+body[data-chapter='3'] { --accent: #a597d6; }
+/* Text that sits straight on the 3D sky follows the mood: light on night (>= 11:1 on the sky), ink elsewhere. */
+body[data-mood='night'] { --hud-ink: #f3f4fb; --hud-soft: rgba(243, 244, 251, 0.9); --hud-shadow: 0 1px 8px rgba(10, 12, 32, 0.55); }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -93,8 +96,8 @@ body {
   flex: 1 1 auto; min-width: 0; height: var(--target); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
   pointer-events: none !important; text-align: left; padding-left: 4px;
 }
-.ui-level-name { color: var(--hud-ink); font-family: var(--font-display); font-size: 15px; font-weight: 500; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.ui-level-where { font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hud-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ui-level-name { color: var(--hud-ink); text-shadow: var(--hud-shadow); font-family: var(--font-display); font-size: 15px; font-weight: 500; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ui-level-where { font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hud-soft); text-shadow: var(--hud-shadow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ui-level-where::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
 .ui-level-where:empty::before { display: none; }
 
@@ -106,28 +109,31 @@ body {
 .ui-tools {
   --cols: 5;
   display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; padding: 4px;
-  border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; background: rgba(244, 242, 236, 0.95); border: 1px solid var(--line-strong);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   width: min(100%, calc(var(--cols) * 64px + 8px));
 }
 .ui-seg {
   position: relative; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
   --piece: var(--ink);
+  color: var(--ink);
   flex-direction: column; gap: 2px; height: 52px; min-width: 0; padding: 0; border-radius: 12px;
 }
 .ui-seg:hover:not(:disabled) { background: rgba(31, 38, 46, 0.05); border-color: transparent; }
-.ui-seg .ui-icon { width: 28px; height: 28px; color: var(--piece); }
-.ui-seg.selected { background: var(--ink); border-color: var(--ink); }
-.ui-seg.selected .ui-icon { color: var(--bone); }
-.ui-seg.selected .ui-label { color: rgba(236, 232, 223, 0.8); }
-.ui-seg.ui-rotate .ui-icon, .ui-seg[data-tool='erase'] .ui-icon { color: var(--slate); }
+.ui-seg .ui-icon { width: 28px; height: 28px; color: var(--ink); }
+.ui-seg.selected { background: var(--ink); border-color: var(--ink); --bone: var(--ink); }
+.ui-seg.selected .ui-icon { color: #f3f1eb; }
+.ui-seg.selected .ui-label { color: rgba(243, 241, 235, 0.9); }
+.ui-seg .ui-label { color: var(--ink); }
 .ui-seg[hidden] { display: none; }
-.ui-seg.empty { opacity: 0.35; }
+.ui-seg:disabled { opacity: 0.6; }
+.ui-seg.empty .ui-icon, .ui-seg.empty .ui-label { opacity: 0.45; }
+.ui-seg.empty .ui-badge { color: var(--text-soft); }
 .ui-badge {
-  position: absolute; top: 3px; right: 5px; min-width: 14px; font-size: 10px; font-weight: 600; line-height: 14px; text-align: center;
-  color: var(--text-soft); font-variant-numeric: tabular-nums;
+  position: absolute; top: 2px; right: 4px; min-width: 14px; font-size: 12px; font-weight: 700; line-height: 14px; text-align: center;
+  color: var(--ink); font-variant-numeric: tabular-nums;
 }
-.ui-seg.selected .ui-badge { color: rgba(236, 232, 223, 0.85); }
+.ui-seg.selected .ui-badge { color: #f3f1eb; }
 .ui-badge[hidden] { display: none; }
 
 .ui-actions { display: flex; gap: 8px; align-items: center; justify-content: center; }

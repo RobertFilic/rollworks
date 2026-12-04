@@ -40,11 +40,6 @@ const DICT = {
     starsWord: 'marks',
     marks: 'marks',
     chapterWord: 'Chapter',
-    world0: 'Introduction',
-    world1: 'Ground',
-    world2: 'Flight',
-    world3: 'Resonance',
-    worldWord: 'Chapter',
     solvedIn: 'pieces used',
     par: 'par',
     hintUsedNote: 'Hint used — two marks at most.',
@@ -112,11 +107,6 @@ const DICT = {
     starsWord: 'oznake',
     marks: 'oznake',
     chapterWord: 'Poglavje',
-    world0: 'Uvod',
-    world1: 'Tla',
-    world2: 'Let',
-    world3: 'Resonanca',
-    worldWord: 'Poglavje',
     solvedIn: 'uporabljenih elementov',
     par: 'par',
     hintUsedNote: 'Namig uporabljen — največ dve oznaki.',
@@ -182,12 +172,6 @@ export function setLang(l: Lang): void {
 
 export function onLangChange(fn: (l: Lang) => void): void {
   listeners.push(fn);
-}
-
-/** Name of a chapter, e.g. 1 -> Ground. Unknown chapters fall back to "Chapter n". */
-export function worldName(n: number): string {
-  const key = `world${n}`;
-  return key in DICT[lang] ? DICT[lang][key as StringKey] : `${DICT[lang].worldWord} ${n}`;
 }
 
 export function t(key: StringKey): string {

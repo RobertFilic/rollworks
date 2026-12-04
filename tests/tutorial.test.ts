@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Placement, TrayPieceType } from '../src/core/types';
-import { LEVELS } from '../src/levels';
+import { hintFor, LEVELS } from '../src/levels';
 import type { Tool } from '../src/build/buildState';
 import {
   hasTutorial,
   isCorrect,
   markTutorialSeen,
   MissTracker,
-  pickHint,
+  describeHint,
   planFor,
   resetTutorialMemory,
   rotMatches,
@@ -174,8 +174,6 @@ describe('remembered per device', () => {
 });
 
 describe('hints after misses', () => {
-  const sol = (LEVELS.find((l) => l.solution.length >= 2) ?? { solution: intro3.solution }).solution;
-
   it('the Hint is available from the first miss on, and a win or a new level starts over', () => {
     const t = new MissTracker();
     expect(t.needsHelp).toBe(false);
@@ -187,38 +185,41 @@ describe('hints after misses', () => {
     expect(t.needsHelp).toBe(false);
   });
 
+  const level = LEVELS.find((l) => l.solution.length >= 2)!;
+  const pick = (placed: Placement[]) => describeHint(hintFor(level, placed), placed);
+
   it('on an empty board, returns one solution piece', () => {
-    const h = pickHint(sol, [])!;
-    expect(sol).toContain(h.target);
+    const h = pick([])!;
+    expect(level.solution.some((s) => s.id === h.target.id)).toBe(true);
     expect(h.need).toBe('place');
   });
 
   it('never returns a piece that is already right', () => {
     let placed: Placement[] = [];
     const seen = new Set<string>();
-    for (let i = 0; i < sol.length; i++) {
-      const h = pickHint(sol, placed)!;
+    for (let i = 0; i < level.solution.length; i++) {
+      const h = pick(placed)!;
       expect(h).not.toBeNull();
       expect(isCorrect(h.target, placed)).toBe(false);
       expect(seen.has(h.target.id)).toBe(false);
       seen.add(h.target.id);
       placed = [...placed, { ...h.target }];
     }
-    expect(pickHint(sol, placed)).toBeNull();
+    expect(pick(placed)).toBeNull();
   });
 
   it('asks for a turn when the kind and tile are right but the rotation is not, and prefers that', () => {
-    const first = sol[0]!;
+    const first = level.solution.find((s) => s.type !== 'straight')!;
     const crooked = { ...first, rot: ((first.rot + 1) % 6) as Placement['rot'] };
     expect(rotMatches(first.type, first.rot, crooked.rot)).toBe(false);
-    const h = pickHint(sol, [crooked])!;
+    const h = pick([crooked])!;
     expect(h.target.id).toBe(first.id);
     expect(h.need).toBe('turn');
     expect(h.taps).toBeGreaterThan(0);
   });
 
-  it('gives nothing in Free build (no solution)', () => {
-    expect(pickHint(null, [])).toBeNull();
-    expect(pickHint(undefined, [put('a', 'straight', 0, 0, 0)])).toBeNull();
+  it('gives nothing without a target', () => {
+    expect(describeHint(null, [])).toBeNull();
+    expect(describeHint(undefined, [put('a', 'straight', 0, 0, 0)])).toBeNull();
   });
 });

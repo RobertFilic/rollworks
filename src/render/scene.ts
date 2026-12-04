@@ -230,6 +230,7 @@ export class GameScene {
       depthTest: false,
       depthWrite: false,
       side: DoubleSide,
+      forceSinglePass: true,
     });
     this.activeRing = new Mesh(this.activeRingGeo, this.activeRingMat);
     this.activeRing.name = 'ring';

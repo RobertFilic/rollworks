@@ -176,8 +176,11 @@ export class NextBoardMesh implements BoardView {
           tri(inner[j]!, outer[i]!, outer[j]!, tileCol, tileCol, tileCol, aoJ * 0.99, aoOi * 0.84, aoOj * 0.84, hint);
           // Side wall.
           const sh = [mid[0]! - p.x, 0, mid[2]! - p.z];
-          tri(outer[i]!, low[i]!, outer[j]!, tileCol, tileCol, tileCol, aoOi * 0.66, aoOi * 0.48, aoOj * 0.66, sh);
-          tri(outer[j]!, low[i]!, low[j]!, tileCol, tileCol, tileCol, aoOj * 0.66, aoOi * 0.48, aoOj * 0.48, sh);
+          // Lower tiers skip it: the edge slab below shows through the gaps, so it is never seen.
+          if (quality === 'high') {
+            tri(outer[i]!, low[i]!, outer[j]!, tileCol, tileCol, tileCol, aoOi * 0.66, aoOi * 0.48, aoOj * 0.66, sh);
+            tri(outer[j]!, low[i]!, low[j]!, tileCol, tileCol, tileCol, aoOj * 0.66, aoOi * 0.48, aoOj * 0.48, sh);
+          }
         }
       }
       if (solid) {
@@ -215,7 +218,7 @@ export class NextBoardMesh implements BoardView {
     }
     const hlGeo = new ShapeGeometry(hl);
     hlGeo.rotateX(-Math.PI / 2);
-    this.highlightMat = new MeshBasicMaterial({ color: COLORS.highlight, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide });
+    this.highlightMat = new MeshBasicMaterial({ color: COLORS.highlight, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide, forceSinglePass: true });
     this.highlight = new Mesh(hlGeo, this.highlightMat);
     this.highlight.visible = false;
     this.highlight.renderOrder = 1;
@@ -258,7 +261,7 @@ export class NextBoardMesh implements BoardView {
           placed(g, p.x, p.z);
         } else {
           let g = hillCache.get(hgt);
-          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 22 : quality === 'medium' ? 28 : 34).toNonIndexed()));
+          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 14 : quality === 'medium' ? 20 : 22).toNonIndexed()));
           placed(g, p.x, p.z);
         }
       }
@@ -271,7 +274,8 @@ export class NextBoardMesh implements BoardView {
       shapes.forEach((q) => q.dispose());
       const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.6 });
       const mesh = new Mesh(g, m);
-      mesh.castShadow = true;
+      // Hills and walls throw no shadow: their baked occlusion already grounds them (one pass fewer over them).
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       this.group.add(mesh);
       this.geos.push(g);
@@ -287,7 +291,7 @@ export class NextBoardMesh implements BoardView {
     }
     this.waterMap = waterHexes.length && quality === 'low' ? waveLinesTexture() : null;
     if (waterHexes.length) {
-      const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 3 : 5);
+      const g = waterGeometry(waterHexes, WATER_Y, quality === 'high' ? 4 : 3);
       if (quality === 'low') {
         this.waterMat = lowWaterMaterial(this.waterMap);
       } else {

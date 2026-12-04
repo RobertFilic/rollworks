@@ -56,7 +56,7 @@ export const MARBLES: readonly MarbleDef[] = [
     blurb: { en: 'Clear, with a thin core of colour.', sl: 'Prozorno, s tankim barvnim jedrom.' },
     share: 0,
     classic: look('stripes', 0x8fb6cf, 0xffffff, 0xbfd8e6, 0.3, 0.1, 1.2),
-    next: look('glass', 0x4f93b8, 0xffffff, 0x9fd0e6, 0, 0.04, 1.6),
+    next: look('glass', 0x3f9fd2, 0xffffff, 0xcfeaf8, 0, 0.04, 2.2),
     sound: 'felt',
   },
   {

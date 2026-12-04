@@ -3,7 +3,7 @@
  * The piece glyphs keep their drawing direction (see ICON_OFFSET_DEG in ui.ts): they are turned to
  * match the piece as it appears on screen.
  */
-const HEX = `<polygon points="24,4 42,14 42,34 24,44 6,34 6,14" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".55" stroke-width="1.6" stroke-linejoin="round"/>`;
+const HEX = `<polygon points="24,4 42,14 42,34 24,44 6,34 6,14" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round"/>`;
 const G = (inner: string): string => `<svg viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
 
 export const ICONS = {

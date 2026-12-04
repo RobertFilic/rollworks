@@ -54,8 +54,9 @@ export function buildOutline(color = 0x1f2733, opacity = 0.5): { outline: Mesh; 
 }
 
 /** The Glass marble (the default). */
-export function buildNextMarble(quality: Quality, env: Texture | null, base = 0x4f93b8, tint = 0xcfe6f0): NextMarble {
-  const hull = buildOutline();
+export function buildNextMarble(quality: Quality, env: Texture | null, base = 0x3f9fd2, tint = 0xcfeaf8): NextMarble {
+  // A deep blue-teal line, not neutral ink: the marble reads as coloured glass on bone tiles and on night.
+  const hull = buildOutline(0x17405e, 0.62);
   const geometry = new SphereGeometry(MARBLE_RADIUS, 24, 16);
   if (quality === 'low') {
     const material = new MeshStandardMaterial({ color: base, roughness: 0.06, metalness: 0.15, envMap: env, envMapIntensity: 1.6 });
@@ -78,16 +79,16 @@ export function buildNextMarble(quality: Quality, env: Texture | null, base = 0x
   const material = new MeshStandardMaterial({
     color: tint,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.26,
     roughness: 0.02,
     metalness: 0,
     envMap: env,
-    envMapIntensity: 1.6,
+    envMapIntensity: 2.2,
     depthWrite: false,
   });
-  addRim(material, 3.2, 0.5);
+  addRim(material, 3.2, 0.7);
   const coreGeo = new SphereGeometry(MARBLE_RADIUS * 0.6, 20, 14);
-  const coreMat = new MeshStandardMaterial({ color: base, emissive: base, emissiveIntensity: 0.35, roughness: 0.28, metalness: 0 });
+  const coreMat = new MeshStandardMaterial({ color: base, emissive: base, emissiveIntensity: 0.4, roughness: 0.22, metalness: 0 });
   return {
     geometry,
     material,

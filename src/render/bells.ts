@@ -321,7 +321,8 @@ export class BellsView {
     this.group.visible = n > 0;
     if (n === 0) return;
     const classic = this.look === 'classic';
-    const seg = this.quality === 'low' ? 12 : this.quality === 'medium' ? 18 : 28;
+    const seg = this.quality === 'low' ? 10 : this.quality === 'medium' ? 12 : 14;
+    const high = this.quality === 'high';
 
     for (let i = 0; i < n; i++) {
       const b = this.bells[i]!;
@@ -349,7 +350,7 @@ export class BellsView {
     const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.34, metalness: classic ? 0.1 : 0.8, envMapIntensity: 0.9, side: DoubleSide, emissive: 0x4a3512, emissiveIntensity: classic ? 0.3 : 0.18 });
     this.bellMesh = new InstancedMesh(bellGeo, bellMat, n);
     this.bellMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.bellMesh.castShadow = true;
+    this.bellMesh.castShadow = false; // bells hang above the board and barely land on anything
     this.bellMesh.frustumCulled = false;
     this.bellMesh.name = 'bell-bodies';
     this.group.add(this.bellMesh);
@@ -357,11 +358,11 @@ export class BellsView {
 
     if (!classic) {
       // Posts: unit cylinders from y = 0 up to 1, scaled to the height of each bell.
-      const postGeo = new CylinderGeometry(0.085, 0.115, 1, 10, 1);
+      const postGeo = new CylinderGeometry(0.085, 0.115, 1, high ? 10 : 7, 1);
       postGeo.translate(0, 0.5, 0);
       const postMat = new MeshStandardMaterial({ color: POST, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.3 });
       this.postMesh = new InstancedMesh(postGeo, postMat, n);
-      this.postMesh.castShadow = true;
+      this.postMesh.castShadow = false;
       this.postMesh.frustumCulled = false;
       this.postMesh.name = 'bell-posts';
       // Arms: a curve from the post's top toward the hex centre, ending level with it.
@@ -374,9 +375,9 @@ export class BellsView {
         new Vector3(0.76, 0.1, 0),
         new Vector3(POST_DIST - 0.02, 0.0, 0),
       ]);
-      const armGeo = new TubeGeometry(curve, 20, 0.085, 10, false);
+      const armGeo = new TubeGeometry(curve, high ? 20 : 10, 0.085, high ? 10 : 6, false);
       this.armMesh = new InstancedMesh(armGeo, postMat, n);
-      this.armMesh.castShadow = true;
+      this.armMesh.castShadow = false;
       this.armMesh.frustumCulled = false;
       this.armMesh.name = 'bell-arms';
       this.group.add(this.postMesh, this.armMesh);
