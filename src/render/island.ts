@@ -1,13 +1,12 @@
 /**
- * The floating island under the board ('next' look): a rounded grassy rim hugging the outer hexes,
- * soil and rock strata down the sides, a tapering underside, and a soft blob shadow far below.
- * Built once per board as one flat-shaded vertex-coloured mesh (plus one shadow plane).
+ * The plinth under the board ('next' look): a clean faceted stone monolith. A flat apron around the
+ * outer hexes, near-vertical sides with one fine groove, a faceted taper to a point, and a soft blob
+ * shadow far below. Built once per board as one flat-shaded vertex-coloured mesh (plus one shadow plane).
  */
 import {
   BufferGeometry,
   CanvasTexture,
   Color,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -114,27 +113,29 @@ interface Row {
   j: number;
 }
 
+/** Top of the apron (and the height scenery stands on). */
+export const APRON_Y = -0.128;
+/** How far the flat apron reaches beyond the tile outline. */
+export const APRON_O = 0.32;
+
 const ROWS: readonly Row[] = [
   { y: -0.125, o: -0.02, s: 1, j: 0 },
-  { y: -0.085, o: 0.14, s: 1, j: 0.012 },
-  { y: -0.15, o: 0.32, s: 1, j: 0.02 },
-  { y: -0.3, o: 0.36, s: 1, j: 0.025 },
-  { y: -0.37, o: 0.25, s: 1, j: 0.03 },
-  { y: -0.86, o: 0.3, s: 0.99, j: 0.05 },
-  { y: -0.92, o: 0.37, s: 0.985, j: 0.06 },
-  { y: -1.58, o: 0.3, s: 0.95, j: 0.1 },
-  { y: -1.64, o: 0.35, s: 0.945, j: 0.1 },
-  { y: -2.34, o: 0.26, s: 0.82, j: 0.16 },
-  { y: -2.4, o: 0.29, s: 0.81, j: 0.16 },
-  { y: -3.3, o: 0.2, s: 0.5, j: 0.22 },
-  { y: -4.05, o: 0.1, s: 0.14, j: 0.18 },
+  { y: APRON_Y, o: APRON_O, s: 1, j: 0 },
+  { y: -0.2, o: APRON_O + 0.015, s: 1, j: 0 },
+  { y: -0.26, o: APRON_O - 0.02, s: 1, j: 0 },
+  { y: -1.3, o: APRON_O - 0.04, s: 0.985, j: 0 },
+  { y: -1.34, o: APRON_O - 0.1, s: 0.985, j: 0 },
+  { y: -1.42, o: APRON_O - 0.1, s: 0.985, j: 0 },
+  { y: -1.46, o: APRON_O - 0.04, s: 0.985, j: 0 },
+  { y: -2.7, o: APRON_O - 0.04, s: 0.8, j: 0.02 },
+  { y: -3.9, o: APRON_O - 0.1, s: 0.42, j: 0.03 },
 ];
-const TIP_Y = -4.5;
+const TIP_Y = -4.7;
 
 export class Island {
   readonly group = new Group();
   private readonly geo: BufferGeometry;
-  private readonly mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 });
+  private readonly mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.5 });
   private readonly shadowGeo = new PlaneGeometry(1, 1);
   private readonly shadowMat: MeshBasicMaterial;
   private readonly shadowTex: CanvasTexture | null;
@@ -151,12 +152,11 @@ export class Island {
     this.shadowTex = blobTexture();
     this.shadowMat = new MeshBasicMaterial({
       map: this.shadowTex,
-      color: 0x2a3560,
+      color: 0x2c3442,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.22,
       depthWrite: false,
       fog: false,
-      side: DoubleSide,
     });
     const blob = new Mesh(this.shadowGeo, this.shadowMat);
     const size = radius * 3.4 + 6;
@@ -194,7 +194,7 @@ function blobTexture(): CanvasTexture | null {
 export function buildIslandGeometry(radius: number, mood: MoodDef): BufferGeometry {
   const outline = boardOutline(radius);
   const rings: Array<Array<[number, number, number]>> = ROWS.map((row, k) => {
-    const ring = offsetRing(outline, row.o, k > 0);
+    const ring = offsetRing(outline, row.o, false);
     return ring.map(([x, z], i) => {
       const n = hash(i * 3.17 + k * 91.3);
       const m = hash(i * 5.71 + k * 17.9);
@@ -202,7 +202,7 @@ export function buildIslandGeometry(radius: number, mood: MoodDef): BufferGeomet
       const push = (n - 0.5) * 2 * row.j;
       const px = (x + (x / len) * push) * row.s;
       const pz = (z + (z / len) * push) * row.s;
-      const py = row.y + (k >= 4 ? (m - 0.5) * 0.1 : 0);
+      const py = row.y + (k >= 8 ? (m - 0.5) * 0.06 : 0);
       return [px, py, pz];
     });
   });
@@ -210,20 +210,18 @@ export function buildIslandGeometry(radius: number, mood: MoodDef): BufferGeomet
 
   const I = mood.island;
   const c = (hex: number, f = 1): Color => new Color(hex).multiplyScalar(f);
-  // Colour at the top and bottom of each strip between ring k and k+1.
+  // Colour at the top and bottom of each strip between ring k and k+1: pale stone that deepens
+  // with depth, one dark groove, then the taper.
   const strips: Array<[Color, Color]> = [
-    [c(I.grassTop), c(I.grassTop, 0.96)],
-    [c(I.grassTop, 0.96), c(I.grassSide)],
-    [c(I.grassSide), c(I.grassSide, 0.82)],
-    [c(I.soilDark, 0.9), c(I.soilDark, 0.9)],
-    [c(I.soil, 0.98), c(I.soil, 0.74)],
-    [c(I.rockA, 0.8), c(I.rockA, 0.8)],
-    [c(I.rockA), c(I.rockA, 0.74)],
-    [c(I.rockB, 0.82), c(I.rockB, 0.82)],
-    [c(I.rockB), c(I.rockB, 0.7)],
-    [c(I.rockC, 0.8), c(I.rockC, 0.8)],
-    [c(I.rockC, 0.95), c(I.rockC, 0.68)],
-    [c(I.rockC, 0.68), c(I.rockC, 0.5)],
+    [c(I.top), c(I.top, 0.97)],
+    [c(I.top, 0.97), c(I.side, 1.04)],
+    [c(I.side, 1.04), c(I.side)],
+    [c(I.side), c(I.side, 0.9)],
+    [c(I.groove), c(I.groove)],
+    [c(I.groove, 0.9), c(I.groove, 0.9)],
+    [c(I.groove), c(I.side, 0.88)],
+    [c(I.side, 0.88), c(I.low)],
+    [c(I.low), c(I.low, 0.86)],
   ];
 
   const pos: number[] = [];
@@ -245,8 +243,8 @@ export function buildIslandGeometry(radius: number, mood: MoodDef): BufferGeomet
       const b = rings[k]![j]!;
       const d = rings[k + 1]![i]!;
       const e = rings[k + 1]![j]!;
-      const f1 = 0.94 + hash(i * 1.3 + k * 7.1) * 0.12;
-      const f2 = 0.94 + hash(i * 2.9 + k * 3.7) * 0.12;
+      const f1 = 0.97 + hash(i * 1.3 + k * 7.1) * 0.06;
+      const f2 = 0.97 + hash(i * 2.9 + k * 3.7) * 0.06;
       // Wound so the faces point away from the centre (checked in tests).
       tri(a, b, d, top, top, bot, f1);
       tri(b, e, d, top, bot, bot, f2);
@@ -254,10 +252,10 @@ export function buildIslandGeometry(radius: number, mood: MoodDef): BufferGeomet
   }
   // Underside: a fan from the last ring to the tip.
   const last = rings[ROWS.length - 1]!;
-  const rock = c(I.rockC, 0.5);
+  const rock = c(I.tip);
   const tip = [0, TIP_Y, 0];
   for (let i = 0; i < n; i++) {
-    tri(last[i]!, last[(i + 1) % n]!, tip, rock, rock, rock, 0.94 + hash(i * 4.1) * 0.12);
+    tri(last[i]!, last[(i + 1) % n]!, tip, rock, rock, rock, 0.97 + hash(i * 4.1) * 0.06);
   }
 
   const geo = new BufferGeometry();

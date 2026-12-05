@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "id": "w1-09",
+  "world": 1,
+  "order": 9,
+  "name": {
+    "en": "Far Bank",
+    "sl": "Drugi breg"
+  },
+  "radius": 3,
+  "terrain": [
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "void"
+    }
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -3,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": -2,
+      "r": -1,
+      "level": 0,
+      "rot": 0
+    }
+  ],
+  "tray": {
+    "straight": 3,
+    "curve": 6
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "straight",
+      "q": -2,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": 0,
+      "r": 1,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s4",
+      "type": "curve",
+      "q": 1,
+      "r": 0,
+      "level": 0,
+      "rot": 3
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 1,
+      "r": -1,
+      "level": 0,
+      "rot": 2
+    },
+    {
+      "id": "s6",
+      "type": "curve",
+      "q": 1,
+      "r": -2,
+      "level": 0,
+      "rot": 2
+    },
+    {
+      "id": "s7",
+      "type": "curve",
+      "q": 0,
+      "r": -2,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s8",
+      "type": "curve",
+      "q": -1,
+      "r": -1,
+      "level": 0,
+      "rot": 4
+    }
+  ],
+  "par": 8
+}

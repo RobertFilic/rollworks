@@ -4,146 +4,150 @@
   "world": 3,
   "order": 3,
   "name": {
-    "en": "Up the Scale",
-    "sl": "Po lestvici navzgor"
+    "en": "Motif",
+    "sl": "Motiv"
   },
   "radius": 3,
   "terrain": [
     {
+      "q": -3,
+      "r": 3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
       "q": -2,
-      "r": 1,
-      "kind": "water"
+      "r": 2,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "rock",
+      "height": 2
     },
     {
       "q": -1,
-      "r": 1,
-      "kind": "water"
-    },
-    {
-      "q": -3,
       "r": 2,
       "kind": "water"
     },
     {
       "q": 0,
-      "r": 0,
-      "kind": "rock",
-      "height": 2
-    },
-    {
-      "q": 1,
-      "r": 0,
-      "kind": "rock",
-      "height": 4
-    },
-    {
-      "q": 2,
-      "r": 0,
-      "kind": "rock",
-      "height": 4
+      "r": 2,
+      "kind": "water"
     },
     {
       "q": 0,
-      "r": -1,
-      "kind": "rock",
-      "height": 1
-    },
-    {
-      "q": 1,
-      "r": -1,
-      "kind": "rock",
-      "height": 2
-    },
-    {
-      "q": 2,
-      "r": -1,
-      "kind": "rock",
-      "height": 3
+      "r": 1,
+      "kind": "water"
     }
   ],
   "bells": [
     {
       "q": -2,
-      "r": 0,
-      "note": 0
+      "r": 2,
+      "note": 2
     },
     {
       "q": -1,
-      "r": 0,
+      "r": 1,
       "note": 1
     },
     {
       "q": 0,
       "r": 0,
-      "note": 2
+      "note": 0
     },
     {
       "q": 1,
       "r": 0,
-      "note": 3
+      "note": 1
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "note": 2
     }
   ],
   "melody": [
     0,
     1,
     2,
-    3
+    3,
+    4
   ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
       "q": -3,
-      "r": 0,
-      "level": 0,
-      "rot": 1
+      "r": 3,
+      "level": 2,
+      "rot": 0
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 2,
+      "q": 3,
       "r": 0,
-      "level": 4,
+      "level": 2,
       "rot": 0
     }
   ],
   "tray": {
-    "straight": 2,
-    "lift": 2
+    "drop": 2,
+    "curve": 1,
+    "lift": 1,
+    "straight": 2
   },
   "solution": [
     {
       "id": "s1",
-      "type": "straight",
+      "type": "drop",
       "q": -2,
-      "r": 0,
-      "level": 0,
-      "rot": 1
+      "r": 2,
+      "level": 1,
+      "rot": 3
     },
     {
       "id": "s2",
-      "type": "lift",
+      "type": "drop",
       "q": -1,
-      "r": 0,
+      "r": 1,
       "level": 0,
-      "rot": 1
+      "rot": 0
     },
     {
       "id": "s3",
-      "type": "lift",
+      "type": "curve",
       "q": 0,
       "r": 0,
-      "level": 2,
+      "level": 0,
       "rot": 1
     },
     {
       "id": "s4",
-      "type": "straight",
+      "type": "lift",
       "q": 1,
       "r": 0,
-      "level": 4,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 2,
+      "r": 0,
+      "level": 2,
       "rot": 1
     }
   ],
-  "par": 4
+  "par": 5
 }

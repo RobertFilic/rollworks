@@ -17,34 +17,29 @@ export type FxName =
   | 'splash'
   | 'bonk'
   | 'dust'
-  | 'confetti'
+  | 'solve-ripple'
   | 'squash'
-  | 'orbit'
-  | 'eyes-normal'
-  | 'eyes-wide'
-  | 'eyes-dizzy'
-  | 'eyes-happy'
-  | 'eyes-grumpy';
+  | 'orbit';
 
 const TABLE: Record<SimEventKind, readonly FxName[]> = {
-  'enter-piece': ['eyes-normal'],
-  'take-off': ['eyes-normal'],
-  launch: ['cannon-recoil', 'smoke', 'shake', 'slowmo', 'eyes-wide'],
-  bounce: ['tramp-rebound', 'squash', 'slowmo', 'eyes-wide'],
+  'enter-piece': [],
+  'take-off': [],
+  launch: ['cannon-recoil', 'smoke', 'shake', 'slowmo'],
+  bounce: ['tramp-rebound', 'squash', 'slowmo'],
   // Every way a flight can end also ends the slow-motion moment (the camera and clock ease back).
-  catch: ['slowmo-end', 'catcher-swirl', 'squash', 'eyes-normal'],
-  land: ['slowmo-end', 'dust', 'squash', 'eyes-normal'],
-  goal: ['slowmo-end', 'confetti', 'squash', 'orbit', 'eyes-happy'],
-  splash: ['slowmo-end', 'splash', 'eyes-grumpy'],
-  'hit-wall': ['slowmo-end', 'bonk', 'shake', 'eyes-grumpy'],
+  catch: ['slowmo-end', 'catcher-swirl', 'squash'],
+  land: ['slowmo-end', 'dust', 'squash'],
+  goal: ['slowmo-end', 'solve-ripple', 'squash', 'orbit'],
+  splash: ['slowmo-end', 'splash'],
+  'hit-wall': ['slowmo-end', 'bonk', 'shake'],
   bell: [],
-  'wrong-tune': ['slowmo-end', 'eyes-grumpy'],
-  fell: ['slowmo-end', 'dust', 'eyes-grumpy'],
-  stuck: ['slowmo-end', 'eyes-grumpy'],
-  timeout: ['slowmo-end', 'eyes-grumpy'],
+  'wrong-tune': ['slowmo-end'],
+  fell: ['slowmo-end', 'dust'],
+  stuck: ['slowmo-end'],
+  timeout: ['slowmo-end'],
 };
 
-const LIFT_ENTER: readonly FxName[] = ['lift-spin', 'eyes-dizzy'];
+const LIFT_ENTER: readonly FxName[] = ['lift-spin'];
 
 /** The effects one event triggers (the lift's end is handled by EventFx, which remembers state). */
 export function fxFor(ev: SimEvent): readonly FxName[] {

@@ -42,7 +42,7 @@ const BELL_SCALE = 2.04; // 1.4x the first version (1.45)
 const BELL_H = 0.36;
 /** Distance from the hex centre to the post, along the chosen side. */
 const POST_DIST = 0.84;
-const BADGE_SIZE = 0.78;
+const BADGE_SIZE = 0.56;
 /** Badge centre above the hang point. */
 const BADGE_LIFT = 0.62;
 const SWING_SECONDS = 1.6;
@@ -52,11 +52,12 @@ const DIGITS = 8;
 const FRAMES = DIGITS + 1;
 const TICK = DIGITS;
 
-const GOLD = 0xffc83a;
-/** Dark warm wood-brown: reads against the pale tiles (the old cream disappeared). */
-const POST = 0x8a4a26;
-/** Friendly badge colours, cycled by tune position. */
-const BADGE_COLORS = ['#ff5a7a', '#ffa31a', '#3aa0ff', '#a86bff', '#16c4b2', '#f2634f', '#3ccf6e', '#ff4fc8'] as const;
+/** Brass for the slim bells. */
+const GOLD = 0xc9a45e;
+/** Slate posts: read against the pale tiles. */
+const POST = 0x4d5662;
+const INK = '#1f262e';
+const BONE = '#f1eee6';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -71,11 +72,11 @@ export interface BellPlacement {
 /** Local geometry of one bell: a lathe shell with a lip and a small clapper, hung from (0, 0, 0). */
 export function bellGeometry(segments: number): BufferGeometry {
   const profile: Vector2[] = [
-    [0.0, 0.0], [0.05, 0.0], [0.07, -0.03], [0.1, -0.05], [0.15, -0.1], [0.19, -0.17], [0.22, -0.24],
-    [0.27, -0.31], [0.32, -BELL_H], [0.3, -BELL_H - 0.01], [0.26, -0.34], [0.2, -0.26], [0.0, -0.2],
+    [0.0, 0.0], [0.04, 0.0], [0.055, -0.03], [0.075, -0.05], [0.11, -0.1], [0.14, -0.17], [0.16, -0.24],
+    [0.2, -0.31], [0.245, -BELL_H], [0.23, -BELL_H - 0.01], [0.2, -0.34], [0.15, -0.26], [0.0, -0.2],
   ].map(([x, y]) => new Vector2(x, y));
   const shell = new LatheGeometry(profile, segments);
-  const clapper = new SphereGeometry(0.075, Math.max(6, segments >> 1), 6);
+  const clapper = new SphereGeometry(0.055, Math.max(6, segments >> 1), 6);
   clapper.translate(0, -BELL_H - 0.02, 0);
   const merged = mergeGeometries([shell.toNonIndexed(), clapper.toNonIndexed()], false) ?? shell;
   shell.dispose();
@@ -91,7 +92,7 @@ export function postAngle(x: number, z: number): number {
   return -Math.PI / 6 + (i * Math.PI) / 3;
 }
 
-/** Atlas for the badges: digits on coloured discs, then a green tick. */
+/** Atlas for the badges: small numerals on quiet discs, then a thin tick. */
 function badgeAtlas(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const S = 96;
@@ -103,33 +104,33 @@ function badgeAtlas(): CanvasTexture | null {
   for (let i = 0; i < FRAMES; i++) {
     const cx = i * S + S / 2;
     const cy = S / 2;
-    const col = i === TICK ? '#3ccf6e' : BADGE_COLORS[i % BADGE_COLORS.length]!;
-    // Soft shadow ring, white rim, colour disc.
-    g.fillStyle = 'rgba(40,30,70,0.28)';
+    // A quiet disc: bone with a thin ink ring and a small numeral (or a thin tick).
+    g.fillStyle = 'rgba(31,38,46,0.16)';
     g.beginPath();
-    g.arc(cx, cy + 2, S * 0.46, 0, Math.PI * 2);
+    g.arc(cx, cy + 1.5, S * 0.45, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = '#ffffff';
+    g.fillStyle = BONE;
     g.beginPath();
-    g.arc(cx, cy, S * 0.45, 0, Math.PI * 2);
+    g.arc(cx, cy, S * 0.44, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = col;
+    g.strokeStyle = INK;
+    g.lineWidth = S * 0.025;
     g.beginPath();
-    g.arc(cx, cy, S * 0.37, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#ffffff';
+    g.arc(cx, cy, S * 0.4, 0, Math.PI * 2);
+    g.stroke();
     if (i === TICK) {
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = S * 0.1;
+      g.strokeStyle = '#4d7f68';
+      g.lineWidth = S * 0.07;
       g.lineCap = 'round';
       g.lineJoin = 'round';
       g.beginPath();
-      g.moveTo(cx - S * 0.19, cy + S * 0.01);
-      g.lineTo(cx - S * 0.05, cy + S * 0.15);
-      g.lineTo(cx + S * 0.2, cy - S * 0.14);
+      g.moveTo(cx - S * 0.18, cy + S * 0.01);
+      g.lineTo(cx - S * 0.05, cy + S * 0.14);
+      g.lineTo(cx + S * 0.19, cy - S * 0.13);
       g.stroke();
     } else {
-      g.font = `800 ${Math.round(S * 0.5)}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+      g.fillStyle = INK;
+      g.font = `500 ${Math.round(S * 0.46)}px Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(String(i + 1), cx, cy + S * 0.03);
@@ -320,7 +321,8 @@ export class BellsView {
     this.group.visible = n > 0;
     if (n === 0) return;
     const classic = this.look === 'classic';
-    const seg = this.quality === 'low' ? 12 : this.quality === 'medium' ? 18 : 28;
+    const seg = this.quality === 'low' ? 10 : this.quality === 'medium' ? 12 : 14;
+    const high = this.quality === 'high';
 
     for (let i = 0; i < n; i++) {
       const b = this.bells[i]!;
@@ -345,10 +347,10 @@ export class BellsView {
       bellGeo = new SphereGeometry(0.18, 14, 10);
       bellGeo.translate(0, -0.18, 0);
     } else bellGeo = bellGeometry(seg);
-    const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.28, metalness: classic ? 0.1 : 0.75, envMapIntensity: 0.9, side: DoubleSide, emissive: 0x7a4a00, emissiveIntensity: 0.45 });
+    const bellMat = new MeshStandardMaterial({ color: GOLD, roughness: classic ? 0.5 : 0.34, metalness: classic ? 0.1 : 0.8, envMapIntensity: 0.9, side: DoubleSide, emissive: 0x4a3512, emissiveIntensity: classic ? 0.3 : 0.18 });
     this.bellMesh = new InstancedMesh(bellGeo, bellMat, n);
     this.bellMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.bellMesh.castShadow = true;
+    this.bellMesh.castShadow = false; // bells hang above the board and barely land on anything
     this.bellMesh.frustumCulled = false;
     this.bellMesh.name = 'bell-bodies';
     this.group.add(this.bellMesh);
@@ -356,11 +358,11 @@ export class BellsView {
 
     if (!classic) {
       // Posts: unit cylinders from y = 0 up to 1, scaled to the height of each bell.
-      const postGeo = new CylinderGeometry(0.085, 0.115, 1, 10, 1);
+      const postGeo = new CylinderGeometry(0.085, 0.115, 1, high ? 10 : 7, 1);
       postGeo.translate(0, 0.5, 0);
       const postMat = new MeshStandardMaterial({ color: POST, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.3 });
       this.postMesh = new InstancedMesh(postGeo, postMat, n);
-      this.postMesh.castShadow = true;
+      this.postMesh.castShadow = false;
       this.postMesh.frustumCulled = false;
       this.postMesh.name = 'bell-posts';
       // Arms: a curve from the post's top toward the hex centre, ending level with it.
@@ -373,9 +375,9 @@ export class BellsView {
         new Vector3(0.76, 0.1, 0),
         new Vector3(POST_DIST - 0.02, 0.0, 0),
       ]);
-      const armGeo = new TubeGeometry(curve, 20, 0.085, 10, false);
+      const armGeo = new TubeGeometry(curve, high ? 20 : 10, 0.085, high ? 10 : 6, false);
       this.armMesh = new InstancedMesh(armGeo, postMat, n);
-      this.armMesh.castShadow = true;
+      this.armMesh.castShadow = false;
       this.armMesh.frustumCulled = false;
       this.armMesh.name = 'bell-arms';
       this.group.add(this.postMesh, this.armMesh);

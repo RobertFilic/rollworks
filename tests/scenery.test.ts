@@ -14,7 +14,7 @@ const terrain: TerrainTile[] = [
   { q: -1, r: -1, kind: 'void' },
 ];
 
-const build = (quality: Quality, seed = 'w1-l3', mood: 'meadow' | 'valley' = 'meadow', radius = 3) =>
+const build = (quality: Quality, seed = 'w1-l3', mood: 'fog' | 'dusk' | 'night' = 'fog', radius = 3) =>
   buildScenery({ radius, terrain, mood, quality, seed });
 
 const meshes = (g: Object3D): InstancedMesh[] => {
@@ -38,11 +38,11 @@ describe('scenery', () => {
   });
 
   it('never stands on a playable hex, except tiny hilltop tufts on hills', () => {
-    for (const mood of ['meadow', 'valley'] as const) {
+    for (const mood of ['fog', 'dusk', 'night'] as const) {
       for (const radius of [3, 4]) {
         const s = build('high', 'x' + radius, mood, radius);
         const ps = s.group.userData.placements as Placement[];
-        expect(ps.length).toBeGreaterThan(20);
+        expect(ps.length).toBeGreaterThan(10); // sparse, but never empty
         for (const p of ps) {
           const h = worldToHex(p.x, p.z);
           if (hexDistance(h, { q: 0, r: 0 }) > radius) continue;
@@ -69,6 +69,17 @@ describe('scenery', () => {
     }
   });
 
+  it('is sparse and sculptural: no bushes or flowers on the rim, a few tall grasses, stones, at most a handful of trees', () => {
+    for (const mood of ['fog', 'dusk', 'night'] as const) {
+      const s = build('high', 'sparse-' + mood, mood, 4);
+      const ps = (s.group.userData.placements as Placement[]).filter((p) => !p.hill);
+      expect(ps.some((p) => p.kind === 'bush' || p.kind === 'flower')).toBe(false);
+      expect(ps.filter((p) => p.kind === 'tree' || p.kind === 'pine').length).toBeLessThanOrEqual(8);
+      expect(ps.length).toBeLessThan(45);
+      s.dispose();
+    }
+  });
+
   it('has hilltop tufts on hills only', () => {
     const s = build('high');
     const ps = s.group.userData.placements as Placement[];
@@ -80,7 +91,7 @@ describe('scenery', () => {
 
   it('respects the draw-call and triangle budgets and the tier fractions', () => {
     const counts: Record<string, number> = {};
-    for (const mood of ['meadow', 'valley'] as const) {
+    for (const mood of ['fog', 'dusk', 'night'] as const) {
       for (const radius of [3, 4]) {
         for (const q of ['low', 'medium', 'high'] as const) {
           const s = build(q, 'budget', mood, radius);
@@ -117,7 +128,7 @@ describe('scenery', () => {
     expect(loShadow).toBe(0);
     expect(hiShadow).toBe(0);
     const swaying = meshes(hi.group).filter((m) => m.userData.sway).map((m) => m.name);
-    expect(swaying).toEqual(expect.arrayContaining(['scenery-tuft', 'scenery-flower']));
+    expect(swaying).toEqual(expect.arrayContaining(['scenery-tuft']));
     lo.dispose();
     hi.dispose();
   });
@@ -149,7 +160,7 @@ describe('scenery sway contract', () => {
   it('flags sway as a boolean (bent in the shader), never a number the scene would rotate', () => {
     // The scene rotates objects whose userData.sway is a number. Instanced scenery sits at the
     // board origin, so rotating it made whole trees bob up and down; it must stay boolean.
-    const s = buildScenery({ radius: 3, terrain: [], mood: 'meadow', quality: 'high', seed: 'sway' });
+    const s = buildScenery({ radius: 3, terrain: [], mood: 'fog', quality: 'high', seed: 'sway' });
     let flagged = 0;
     s.group.traverse((o: Object3D) => {
       if (o.userData.sway !== undefined) {

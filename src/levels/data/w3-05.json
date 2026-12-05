@@ -4,34 +4,80 @@
   "world": 3,
   "order": 5,
   "name": {
-    "en": "Little Melody",
-    "sl": "Mala melodija"
+    "en": "Canon",
+    "sl": "Kanon"
   },
-  "radius": 3,
+  "radius": 4,
   "terrain": [
     {
+      "q": -4,
+      "r": 4,
+      "kind": "water"
+    },
+    {
       "q": -3,
-      "r": 3,
-      "kind": "rock",
-      "height": 2
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "water"
     },
     {
       "q": -2,
       "r": 2,
-      "kind": "rock",
-      "height": 1
+      "kind": "water"
     },
     {
-      "q": 2,
-      "r": 0,
-      "kind": "rock",
-      "height": 2
+      "q": -2,
+      "r": 3,
+      "kind": "water"
     },
     {
-      "q": 3,
+      "q": -2,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
       "r": 0,
-      "kind": "rock",
-      "height": 2
+      "kind": "water"
     },
     {
       "q": -1,
@@ -39,41 +85,176 @@
       "kind": "water"
     },
     {
-      "q": 0,
-      "r": 2,
+      "q": -1,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 4,
       "kind": "water"
     },
     {
       "q": 0,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 2,
       "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": 0,
       "kind": "water"
     }
   ],
   "bells": [
     {
+      "q": -4,
+      "r": 1,
+      "note": 0
+    },
+    {
       "q": -2,
+      "r": 2,
+      "note": 1
+    },
+    {
+      "q": -1,
       "r": 2,
       "note": 2
     },
     {
-      "q": -1,
-      "r": 1,
-      "note": 1
+      "q": 0,
+      "r": 0,
+      "note": 3
     },
     {
       "q": 0,
-      "r": 0,
-      "note": 0
-    },
-    {
-      "q": 1,
-      "r": 0,
-      "note": 1
-    },
-    {
-      "q": 2,
-      "r": 0,
-      "note": 2
+      "r": -1,
+      "note": 4
     }
   ],
   "melody": [
@@ -87,67 +268,75 @@
     {
       "id": "start",
       "type": "start",
-      "q": -3,
-      "r": 3,
-      "level": 2,
-      "rot": 0
+      "q": -4,
+      "r": 0,
+      "level": 0,
+      "rot": 2
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 3,
-      "r": 0,
-      "level": 2,
+      "q": 1,
+      "r": -2,
+      "level": 0,
       "rot": 0
     }
   ],
   "tray": {
-    "drop": 2,
-    "curve": 1,
-    "lift": 1,
-    "straight": 2
+    "straight": 2,
+    "curve": 2,
+    "cannon": 2,
+    "catcher": 2
   },
   "solution": [
     {
       "id": "s1",
-      "type": "drop",
-      "q": -2,
-      "r": 2,
-      "level": 1,
-      "rot": 3
+      "type": "straight",
+      "q": -4,
+      "r": 1,
+      "level": 0,
+      "rot": 2
     },
     {
       "id": "s2",
-      "type": "drop",
-      "q": -1,
-      "r": 1,
+      "type": "curve",
+      "q": -4,
+      "r": 2,
       "level": 0,
-      "rot": 3
+      "rot": 5
     },
     {
       "id": "s3",
-      "type": "curve",
-      "q": 0,
-      "r": 0,
+      "type": "cannon",
+      "q": -3,
+      "r": 2,
       "level": 0,
       "rot": 1
     },
     {
       "id": "s4",
-      "type": "lift",
-      "q": 1,
-      "r": 0,
+      "type": "catcher",
+      "q": 0,
+      "r": 2,
       "level": 0,
-      "rot": 1
+      "rot": 5
     },
     {
       "id": "s5",
-      "type": "straight",
-      "q": 2,
-      "r": 0,
-      "level": 2,
+      "type": "cannon",
+      "q": 0,
+      "r": 1,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s6",
+      "type": "catcher",
+      "q": 0,
+      "r": -2,
+      "level": 0,
       "rot": 1
     }
   ],
-  "par": 5
+  "par": 6
 }

@@ -189,3 +189,7 @@ export const loadLook = (): string | null => read(LOOK_KEY);
 export const saveLook = (l: Look): void => write(LOOK_KEY, l);
 export const loadQuality = (): string | null => read(QUALITY_KEY);
 export const saveQuality = (q: Quality): void => write(QUALITY_KEY, q);
+const PINNED_KEY = 'rollworks.quality.pinned';
+/** A tier the player chose in Settings ('auto' = none). It beats measured tiers and switches adaptation off. */
+export const loadPinnedQuality = (): string | null => read(PINNED_KEY);
+export const savePinnedQuality = (q: Quality | 'auto'): void => write(PINNED_KEY, q);

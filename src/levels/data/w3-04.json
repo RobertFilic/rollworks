@@ -4,20 +4,34 @@
   "world": 3,
   "order": 4,
   "name": {
-    "en": "Over the Water",
-    "sl": "Čez vodo"
+    "en": "Rising Scale",
+    "sl": "Lestvica"
   },
-  "radius": 3,
+  "radius": 4,
   "terrain": [
     {
       "q": 0,
-      "r": -3,
-      "kind": "water"
+      "r": 0,
+      "kind": "rock",
+      "height": 2
     },
     {
-      "q": 0,
-      "r": -2,
-      "kind": "water"
+      "q": 1,
+      "r": 0,
+      "kind": "rock",
+      "height": 4
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "rock",
+      "height": 4
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "rock",
+      "height": 4
     },
     {
       "q": 0,
@@ -26,32 +40,7 @@
     },
     {
       "q": 0,
-      "r": 0,
-      "kind": "water"
-    },
-    {
-      "q": 0,
       "r": 1,
-      "kind": "water"
-    },
-    {
-      "q": 0,
-      "r": 2,
-      "kind": "water"
-    },
-    {
-      "q": 0,
-      "r": 3,
-      "kind": "water"
-    },
-    {
-      "q": 1,
-      "r": -3,
-      "kind": "water"
-    },
-    {
-      "q": 1,
-      "r": -2,
       "kind": "water"
     },
     {
@@ -61,99 +50,147 @@
     },
     {
       "q": 1,
-      "r": 0,
-      "kind": "water"
-    },
-    {
-      "q": 1,
       "r": 1,
       "kind": "water"
     },
     {
-      "q": 1,
-      "r": 2,
+      "q": 2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -1,
       "kind": "water"
     }
   ],
   "bells": [
     {
-      "q": -2,
-      "r": 1,
+      "q": -3,
+      "r": 0,
       "note": 0
     },
     {
-      "q": 1,
-      "r": 1,
+      "q": -2,
+      "r": 0,
+      "note": 1
+    },
+    {
+      "q": -1,
+      "r": 0,
       "note": 2
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "note": 3
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "note": 4
     },
     {
       "q": 2,
       "r": 0,
-      "note": 4
+      "note": 5
     }
   ],
   "melody": [
     0,
     1,
-    2
+    2,
+    3,
+    4,
+    5
   ],
   "fixed": [
     {
       "id": "start",
       "type": "start",
-      "q": -3,
-      "r": 2,
+      "q": -4,
+      "r": 0,
       "level": 0,
-      "rot": 0
+      "rot": 1
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 2,
-      "r": -1,
-      "level": 0,
+      "q": 3,
+      "r": 0,
+      "level": 4,
       "rot": 0
     }
   ],
   "tray": {
-    "straight": 2,
-    "curve": 1,
-    "cannon": 1,
-    "catcher": 1
+    "straight": 4,
+    "lift": 3,
+    "curve": 1
   },
   "solution": [
     {
       "id": "s1",
-      "type": "curve",
-      "q": -2,
-      "r": 1,
+      "type": "straight",
+      "q": -3,
+      "r": 0,
       "level": 0,
       "rot": 1
     },
     {
       "id": "s2",
-      "type": "cannon",
-      "q": -1,
-      "r": 1,
+      "type": "straight",
+      "q": -2,
+      "r": 0,
       "level": 0,
       "rot": 1
     },
     {
       "id": "s3",
-      "type": "catcher",
-      "q": 2,
-      "r": 1,
+      "type": "lift",
+      "q": -1,
+      "r": 0,
       "level": 0,
-      "rot": 5
+      "rot": 1
     },
     {
       "id": "s4",
+      "type": "lift",
+      "q": 0,
+      "r": 0,
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 1,
+      "r": 0,
+      "level": 4,
+      "rot": 1
+    },
+    {
+      "id": "s6",
       "type": "straight",
       "q": 2,
       "r": 0,
-      "level": 0,
-      "rot": 5
+      "level": 4,
+      "rot": 1
     }
   ],
-  "par": 4
+  "par": 6
 }

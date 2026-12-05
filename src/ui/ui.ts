@@ -1,11 +1,11 @@
-/** DOM overlay: piece tray, camera/rotate buttons, play/stop, messages, language toggle. */
+/** DOM overlay: segmented piece tray, camera and rotate buttons, run/stop, messages, the Solved sheet. */
 import type { TrayPieceType } from '../core/types';
 import { TRAY_PIECES } from '../track/pieces';
 import type { BuildState, Tool } from '../build/buildState';
 import { PIECE_COLORS, cssColor } from '../render/palette';
-import { ICONS, starSvg } from './icons';
-import { getLang, onLangChange, setLang, t, type StringKey } from './i18n';
-import { createSoundButton } from './soundButton';
+import { ICONS, markSvg } from './icons';
+import { getLang, onLangChange, t, type StringKey } from './i18n';
+import { chapterName } from './chapters';
 import './ui.css';
 
 /**
@@ -39,19 +39,25 @@ export interface UiHandlers {
   onResetPieces(): void;
   onNext(): void;
   onRetry(): void;
+  onSettings(): void;
 }
 
-/** What the header shows while a level is played (null = Free build). */
+/** What the header shows while a level is played (null = Sandbox). */
 export interface LevelInfo {
   order: number;
   name: { en: string; sl: string };
+  /** Chapter (0 = Introduction). */
+  world: number;
 }
 
 export interface WinInfo {
+  /** Marks earned, 0..3. */
   stars: number;
   hasNext: boolean;
-  /** Client-pixel point (the goal) the earned stars fly out from; omit for no flight. */
-  flyFrom?: { x: number; y: number };
+  /** Pieces the player used from the tray, and the level's par. */
+  used: number;
+  par: number;
+  hintUsed: boolean;
 }
 
 export type UiPhase = 'building' | 'running' | 'finished';
@@ -67,19 +73,20 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = '
 export class GameUI {
   readonly top = el('div', 'ui-top');
   readonly dock = el('div', 'ui-dock');
+  /** The row beside Run (Clear on the left, Hint on the right): the tutorial adds its Hint button here. */
+  readonly actions = el('div', 'ui-actions');
   private readonly toolButtons = new Map<Tool, HTMLButtonElement>();
   private readonly labelled: Array<{ node: HTMLElement; key: StringKey; attr?: 'aria-label' }> = [];
   private readonly playBtn: HTMLButtonElement;
   private readonly playIcon: HTMLElement;
   private readonly playLabel: HTMLElement;
   private readonly rotateBtn: HTMLButtonElement;
-  private readonly langBtn: HTMLButtonElement;
   private readonly floatBtn: HTMLButtonElement;
   private floatShown = false;
   private readonly toast = el('div', 'ui-toast');
   private readonly hint = el('div', 'ui-hint');
   private phase: UiPhase = 'building';
-  private message: { kind: MessageKind; key: StringKey; icon?: string } | null = null;
+  private message: { kind: MessageKind; key: StringKey } | null = null;
   private readonly homeBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly levelLabel = el('div', 'ui-level');
@@ -89,27 +96,30 @@ export class GameUI {
   private winInfo: WinInfo | null = null;
   private winLang = getLang();
   private levelInfo: LevelInfo | null = null;
+  private placedNone = true;
 
   constructor(
     root: HTMLElement,
     private readonly handlers: UiHandlers,
   ) {
-    // Top bar: language left, camera turn right.
-    this.langBtn = this.button('ui-btn ui-lang', '', () => setLang(getLang() === 'en' ? 'sl' : 'en'));
-    this.langBtn.setAttribute('aria-label', 'Language / Jezik');
+    // Top bar: levels on the left, the level's name in the middle, view and settings on the right.
     const camL = this.iconButton('camLeft', 'camLeft', () => handlers.onRotateCamera(-1));
     const camR = this.iconButton('camRight', 'camRight', () => handlers.onRotateCamera(1));
-    this.homeBtn = this.iconButton('home', 'homeBtn', () => handlers.onHome());
-    this.top.append(this.homeBtn, this.langBtn, createSoundButton(), el('div', 'ui-spacer'), camL, camR, this.levelLabel);
+    const settings = this.iconButton('settings', 'settings', () => handlers.onSettings());
+    settings.dataset.sfx = 'tap';
+    this.homeBtn = this.iconButton('back', 'homeBtn', () => handlers.onHome());
+    for (const b of [camL, camR, settings, this.homeBtn]) b.classList.add('ui-round');
+    const right = el('div', 'ui-top-right');
+    right.append(camL, camR, settings);
+    this.top.append(this.homeBtn, this.levelLabel, right);
 
-    // Dock: tool row + play.
-    const tools = this.tools;
-    for (const type of TRAY_PIECES) tools.append(this.toolButton(type));
-    tools.append(this.toolButton('erase'));
+    // Dock: one compact segmented bar (pieces, eraser, rotate), then Clear / Run.
+    for (const type of TRAY_PIECES) this.tools.append(this.toolButton(type));
+    this.tools.append(this.toolButton('erase'));
     this.rotateBtn = this.iconButton('turnPiece', 'turnPiece', () => handlers.onRotatePiece(), true);
     this.rotateBtn.classList.add('ui-rotate');
     this.rotateBtn.dataset.sfx = 'click';
-    tools.append(this.rotateBtn);
+    this.tools.append(this.rotateBtn);
 
     this.playBtn = this.button('ui-btn ui-play', '', () => {
       if (this.phase === 'building') handlers.onPlay();
@@ -119,7 +129,7 @@ export class GameUI {
     this.playLabel = el('span', 'ui-play-label');
     this.playBtn.append(this.playIcon, this.playLabel);
 
-    // Floating turn button that follows the active piece.
+    // Floating rotate button that follows the active piece.
     this.floatBtn = this.button('ui-btn ui-float', `<span class="ui-icon">${ICONS.turnPiece}</span>`, () => handlers.onRotatePiece());
     this.labelled.push({ node: this.floatBtn, key: 'turnActive', attr: 'aria-label' });
     this.floatBtn.hidden = true;
@@ -127,11 +137,10 @@ export class GameUI {
     // Never let a press here reach anything underneath.
     for (const ev of ['pointerdown', 'pointerup', 'touchstart']) this.floatBtn.addEventListener(ev, (e) => e.stopPropagation());
 
-    this.resetBtn = this.iconButton('reset', 'resetPieces', () => handlers.onResetPieces(), true);
-    this.resetBtn.classList.add('ui-resetpieces');
-    const actions = el('div', 'ui-actions');
-    actions.append(this.resetBtn, this.playBtn);
-    this.dock.append(tools, actions);
+    this.resetBtn = this.iconButton('clear', 'resetPieces', () => handlers.onResetPieces());
+    this.resetBtn.classList.add('ui-resetpieces', 'ui-quiet');
+    this.actions.append(this.resetBtn, this.playBtn);
+    this.dock.append(this.tools, this.actions);
     this.hint.setAttribute('aria-live', 'polite');
     this.toast.setAttribute('role', 'status');
     this.win.hidden = true;
@@ -143,7 +152,7 @@ export class GameUI {
     this.setTool('straight');
   }
 
-  /** Buttons the ghost hand points at. */
+  /** Buttons the tutorial points at. */
   toolEl(tool: Tool): HTMLElement | undefined {
     return this.toolButtons.get(tool);
   }
@@ -167,6 +176,7 @@ export class GameUI {
     return b;
   }
 
+  /** An icon button; `withLabel` adds the small caption (shown on wide screens only). */
   private iconButton(icon: keyof typeof ICONS, labelKey: StringKey, onClick: () => void, withLabel = false): HTMLButtonElement {
     const b = this.button('ui-btn ui-tool', `<span class="ui-icon">${ICONS[icon]}</span>`, onClick);
     this.labelled.push({ node: b, key: labelKey, attr: 'aria-label' });
@@ -187,12 +197,12 @@ export class GameUI {
       },
       true,
     );
+    b.classList.add('ui-seg');
     const badge = el('span', 'ui-badge');
     badge.hidden = true;
     b.append(badge);
     this.badges.set(tool, badge);
     if (tool !== 'erase') b.style.setProperty('--piece', cssColor(PIECE_COLORS[tool as TrayPieceType]));
-    else b.style.setProperty('--piece', '#ff6b81');
     b.dataset.tool = tool;
     this.toolButtons.set(tool, b);
     return b;
@@ -200,13 +210,17 @@ export class GameUI {
 
   /** Highlight the selected tool. */
   setTool(tool: Tool): void {
-    for (const [k, b] of this.toolButtons) b.classList.toggle('selected', k === tool);
+    for (const [k, b] of this.toolButtons) {
+      b.classList.toggle('selected', k === tool);
+      b.setAttribute('aria-pressed', String(k === tool));
+    }
   }
 
-  /** Header for a level (info) or Free build (null). */
+  /** Header for a level (info) or Sandbox (null). */
   setLevel(info: LevelInfo | null): void {
     this.levelInfo = info;
     document.body.dataset.mode = info ? 'level' : 'free';
+    document.body.dataset.chapter = String(info ? info.world : 1);
     this.hideWin();
     this.hideMessage();
     this.refreshText();
@@ -228,47 +242,26 @@ export class GameUI {
       }
       b.classList.toggle('empty', left <= 0);
     }
-    // Up to 3 piece types fit one row with eraser and turn; 4-6 wrap into two rows of 4; 7 (+eraser +turn = 9) go in 5 columns.
-    this.tools.dataset.rows = shown > 6 ? '3' : shown > 3 ? '2' : '1';
+    // One row up to six segments (pieces + eraser + rotate); more wrap into two even rows.
+    const items = shown + 2;
+    this.tools.style.setProperty('--cols', String(items <= 6 ? items : Math.ceil(items / 2)));
+    this.tools.dataset.rows = items <= 6 ? '1' : '2';
     this.resetBtn.hidden = state.trayLimit === undefined;
+    const none = state.placedCount() === 0;
+    if (none !== this.placedNone) {
+      this.placedNone = none;
+      this.refreshHint();
+    }
   }
 
-  /** Celebration card for a solved level. */
+  /** The Solved sheet. */
   showWin(info: WinInfo): void {
     this.winInfo = info;
     this.win.hidden = false;
     this.renderWin();
-    if (info.flyFrom) this.flyStars(info.flyFrom, info.stars);
-  }
-
-  /** Earned stars fly from a point on screen (the goal) to their places on the win card. */
-  private flyStars(from: { x: number; y: number }, count: number): void {
-    const targets = this.win.querySelectorAll('.ui-win-star.earned');
-    const half = 20;
-    targets.forEach((target, i) => {
-      if (i >= count || typeof target.animate !== 'function') return;
-      const r = target.getBoundingClientRect();
-      const tx = r.left + r.width / 2;
-      const ty = r.top + r.height / 2;
-      const star = el('div', 'ui-flystar', starSvg(true));
-      document.body.append(star);
-      const at = (x: number, y: number, s: number, rot: number): string => `translate(${x - half}px, ${y - half}px) scale(${s}) rotate(${rot}deg)`;
-      const mx = (from.x + tx) / 2 + (i - 1) * 40;
-      const my = Math.min(from.y, ty) - 70;
-      const anim = star.animate(
-        [
-          { transform: at(from.x, from.y, 0.3, -30), opacity: 0 },
-          { transform: at(mx, my, 1.2, 160), opacity: 1, offset: 0.45 },
-          { transform: at(tx, ty, r.width / 40 * 0.9, 360), opacity: 0.9 },
-        ],
-        { duration: 640, delay: i * 140, easing: 'cubic-bezier(.35,.1,.4,1)', fill: 'both' },
-      );
-      anim.onfinish = () => star.remove();
-    });
   }
 
   hideWin(): void {
-    for (const f of document.querySelectorAll('.ui-flystar')) f.remove();
     this.winInfo = null;
     this.win.hidden = true;
   }
@@ -277,19 +270,27 @@ export class GameUI {
     const info = this.winInfo;
     if (!info) return;
     this.winLang = getLang();
-    const stars = [1, 2, 3].map((i) => `<span class="ui-win-star${i <= info.stars ? ' earned' : ''}" style="--i:${i - 1}">${starSvg(i <= info.stars)}</span>`).join('');
-    this.win.classList.toggle('fly', !!info.flyFrom);
-    this.win.innerHTML = `<div class="ui-win-card" role="dialog" aria-live="polite"><div class="ui-win-stars" role="img" aria-label="${info.stars} ${t('starsWord')}">${stars}</div><div class="ui-win-text"></div><div class="ui-win-buttons"></div></div>`;
+    const lang = getLang();
+    const marks = [1, 2, 3].map((i) => `<span class="ui-win-mark${i <= info.stars ? ' earned' : ''}" style="--i:${i - 1}">${markSvg(i <= info.stars)}</span>`).join('');
+    const where = this.levelInfo ? `${chapterName(this.levelInfo.world, getLang())} · ${String(this.levelInfo.order).padStart(2, '0')}` : t('freeBuild');
+    const name = this.levelInfo ? this.levelInfo.name[lang] : '';
+    this.win.innerHTML = `<div class="ui-win-sheet" role="dialog" aria-live="polite"><div class="ui-win-where"></div><div class="ui-win-text"></div><div class="ui-win-marks" role="img"></div><div class="ui-win-note"></div><div class="ui-win-buttons"></div></div>`;
+    this.win.querySelector('.ui-win-where')!.textContent = name ? `${where} — ${name}` : where;
     this.win.querySelector('.ui-win-text')!.textContent = t('win');
+    const m = this.win.querySelector('.ui-win-marks')!;
+    m.innerHTML = marks;
+    m.setAttribute('aria-label', `${info.stars} ${t('starsWord')}`);
+    const note = info.hintUsed ? t('hintUsedNote') : `${info.used} ${t('solvedIn')} · ${t('par')} ${info.par}`;
+    this.win.querySelector('.ui-win-note')!.textContent = note;
     const box = this.win.querySelector('.ui-win-buttons')!;
     const add = (cls: string, label: string, fn: () => void): void => {
       const b = this.button(`ui-btn ui-win-btn ${cls}`, '', fn);
       b.textContent = label;
       box.append(b);
     };
-    if (info.hasNext) add('primary', `${t('nextLevel')} ▶`, () => this.handlers.onNext());
+    if (info.hasNext) add('primary', t('nextLevel'), () => this.handlers.onNext());
     add('', t('tryAgain'), () => this.handlers.onRetry());
-    add('', t('levels'), () => this.handlers.onHome());
+    add('quiet', t('levels'), () => this.handlers.onHome());
   }
 
   setPhase(phase: UiPhase): void {
@@ -299,12 +300,12 @@ export class GameUI {
     this.resetBtn.disabled = phase !== 'building';
     this.rotateBtn.disabled = phase !== 'building';
     if (phase !== 'building') this.setFloatingTurn(null);
-    this.hint.hidden = phase !== 'building';
+    this.refreshHint();
     this.refreshText();
   }
 
   /**
-   * Put the floating turn button at a client-pixel point (centre of the button),
+   * Put the floating rotate button at a client-pixel point (centre of the button),
    * clamped inside the viewport; null hides it. Cheap enough to call every frame.
    */
   setFloatingTurn(pos: { x: number; y: number } | null): void {
@@ -314,11 +315,11 @@ export class GameUI {
       this.floatBtn.hidden = !show;
     }
     if (!show || !pos) return;
-    const half = 30;
+    const half = 24;
     const m = 8;
     const ins = this.insets();
     const x = Math.min(Math.max(pos.x, half + m), window.innerWidth - half - m);
-    const y = Math.min(Math.max(pos.y - 62, ins.top + half + m), window.innerHeight - ins.bottom - half - m);
+    const y = Math.min(Math.max(pos.y - 58, ins.top + half + m), window.innerHeight - ins.bottom - half - m);
     this.floatBtn.style.transform = `translate(${(x - half).toFixed(1)}px, ${(y - half).toFixed(1)}px)`;
   }
 
@@ -332,9 +333,9 @@ export class GameUI {
     }
   }
 
-  /** `icon` is a picture for kids who can't read the text (a splash, a bonk...). */
-  showMessage(kind: MessageKind, key: StringKey, icon?: string): void {
-    this.message = { kind, key, icon };
+  /** A short line under the header (a miss, or a win in Sandbox). The optional third argument is ignored. */
+  showMessage(kind: MessageKind, key: StringKey, _icon?: string): void {
+    this.message = { kind, key };
     this.toast.className = `ui-toast show ${kind}`;
     this.refreshText();
   }
@@ -349,27 +350,37 @@ export class GameUI {
     return { top: this.top.offsetHeight, bottom: this.dock.offsetHeight };
   }
 
+  private refreshHint(): void {
+    // The one-line instruction is only for the first levels and the sandbox, and only on an empty board.
+    const intro = !this.levelInfo || this.levelInfo.world === 0;
+    this.hint.hidden = !(this.phase === 'building' && intro && this.placedNone);
+  }
+
   private refreshText(): void {
     for (const { node, key, attr } of this.labelled) {
       if (attr) node.setAttribute(attr, t(key));
       else node.textContent = t(key);
     }
-    this.langBtn.textContent = getLang() === 'en' ? 'EN · sl' : 'SL · en';
     const icon = this.phase === 'building' ? 'play' : this.phase === 'running' ? 'stop' : 'reset';
     const label: StringKey = this.phase === 'building' ? 'play' : this.phase === 'running' ? 'stop' : 'reset';
     this.playIcon.innerHTML = ICONS[icon];
     this.playLabel.textContent = t(label);
     this.playBtn.classList.toggle('running', this.phase === 'running');
-    // A picture sequence (piece, tap, tile) for kids who can't read, then the words.
-    this.hint.innerHTML = `<span class="ui-hint-icons" aria-hidden="true"><span class="ui-hint-ic piece">${ICONS.straight}</span><i>›</i><span class="ui-hint-ic">${ICONS.tap}</span><i>›</i><span class="ui-hint-ic tile">${ICONS.hexes}</span></span><span class="ui-hint-text"></span>`;
-    this.hint.querySelector('.ui-hint-text')!.textContent = t('hintStart');
+    this.hint.textContent = t('hintStart');
+    this.refreshHint();
     const info = this.levelInfo;
-    this.levelLabel.hidden = !info;
-    if (info) this.levelLabel.textContent = `${t('levelWord')} ${info.order} · ${info.name[getLang()]}`;
+    this.levelLabel.hidden = false;
+    if (info) {
+      this.levelLabel.innerHTML = '<span class="ui-level-name"></span><span class="ui-level-where"></span>';
+      this.levelLabel.querySelector('.ui-level-name')!.textContent = info.name[getLang()];
+      this.levelLabel.querySelector('.ui-level-where')!.textContent = `${chapterName(info.world, getLang())} · ${String(info.order).padStart(2, '0')}`;
+    } else {
+      this.levelLabel.innerHTML = '<span class="ui-level-name"></span><span class="ui-level-where"></span>';
+      this.levelLabel.querySelector('.ui-level-name')!.textContent = t('freeBuild');
+    }
     if (this.winInfo && this.winLang !== getLang()) this.renderWin();
     if (this.message) {
-      const emoji = this.message.icon ?? (this.message.kind === 'win' ? '🎉' : '🌈');
-      this.toast.innerHTML = `<div class="ui-toast-emoji" aria-hidden="true">${emoji}</div><div class="ui-toast-text"></div>`;
+      this.toast.innerHTML = `<span class="ui-toast-dot" aria-hidden="true"></span><span class="ui-toast-text"></span>`;
       this.toast.querySelector('.ui-toast-text')!.textContent = t(this.message.key);
     }
   }

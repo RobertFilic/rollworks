@@ -27,18 +27,19 @@ const hash = (n: number): number => {
 };
 
 export const HILL = {
-  earth: [0xb98350, 0xcf9d62, 0xa56f43, 0xd8ae72] as const,
-  soilShadow: 0x6a4428,
-  lipDark: 0x4aa83e,
-  lipSide: 0x5cbc48,
-  grass: 0x86dc5c,
-  grassCentre: 0x9be96b,
+  // Smooth terraced stone: banded sage-grey courses, a pale soft shoulder, a matte sage top.
+  earth: [0xa9b0a4, 0x9ca497, 0xb3b9ae, 0x939b8e] as const,
+  soilShadow: 0x7c8478,
+  lipDark: 0x8e9a86,
+  lipSide: 0x9fab96,
+  grass: 0xb4c0a8,
+  grassCentre: 0xbfcab3,
 };
 export const WALL = {
-  stone: [0xd2cab8, 0xc6bfad, 0xdad3c2, 0xbdb6a4] as const,
-  mortar: 0x8a847a,
-  capSide: 0xcbc4b4,
-  cap: 0xe9e3d6,
+  stone: [0xc9c6bc, 0xbfbcb1, 0xd1cec4, 0xb6b3a8] as const,
+  mortar: 0x7f8084,
+  capSide: 0xbab7ad,
+  cap: 0xdedbd1,
 };
 
 /** Flat-shaded triangle soup with per-vertex colour. */
@@ -255,12 +256,12 @@ function block(
 export function pitGeometry(): BufferGeometry {
   const s = new Soup();
   const rows: Array<{ r: number; y: number; hex: number }> = [
-    { r: 1.0, y: TILE_TOP - 0.045, hex: 0xd9ccf0 },
-    { r: 0.95, y: TILE_TOP - 0.1, hex: 0xa592cf },
-    { r: 0.9, y: TILE_TOP - 0.22, hex: 0x5c4a92 },
-    { r: 0.86, y: -0.55, hex: 0x2c2150 },
-    { r: 0.78, y: -1.0, hex: 0x120c26 },
-    { r: 0.7, y: -1.5, hex: 0x050310 },
+    { r: 1.0, y: TILE_TOP - 0.045, hex: 0xc9c4d6 },
+    { r: 0.95, y: TILE_TOP - 0.1, hex: 0x8e89a8 },
+    { r: 0.9, y: TILE_TOP - 0.22, hex: 0x4b4766 },
+    { r: 0.86, y: -0.55, hex: 0x262338 },
+    { r: 0.78, y: -1.0, hex: 0x121020 },
+    { r: 0.7, y: -1.5, hex: 0x07060e },
   ];
   for (let j = 0; j < rows.length - 1; j++) {
     const lo = rows[j + 1]!;

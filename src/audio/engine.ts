@@ -10,6 +10,7 @@ export const MASTER_BASE = 0.25;
 export const MAX_VOICES = 16;
 const MUTE_KEY = 'rollworks.muted';
 const VOL_KEY = 'rollworks.volume';
+const MUSIC_KEY = 'rollworks.music';
 
 export interface StorageLike {
   getItem(k: string): string | null;
@@ -55,6 +56,47 @@ export function saveVolume(v: number, storage: StorageLike | null = defaultStora
   }
 }
 
+/** Remembered music level 0..1 (the bed under the effects); 1 when nothing is stored. */
+export function loadMusicVolume(storage: StorageLike | null = defaultStorage()): number {
+  try {
+    const raw = storage?.getItem(MUSIC_KEY);
+    const v = Number(raw);
+    return raw != null && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+  } catch {
+    return 1;
+  }
+}
+export function saveMusicVolume(v: number, storage: StorageLike | null = defaultStorage()): void {
+  try {
+    storage?.setItem(MUSIC_KEY, String(v));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * A generated room impulse for the reverb: two decorrelated channels of exponentially decaying,
+ * softly low-passed noise (deterministic: a fixed LCG, never Math.random). ~2.4 s, plenty of air
+ * and no metallic ring. Pure apart from the buffer it fills.
+ */
+export function fillImpulse(left: Float32Array, right: Float32Array, sampleRate: number, seconds = 2.4): void {
+  const len = Math.min(left.length, right.length, Math.floor(sampleRate * seconds));
+  const chan = (d: Float32Array, seed: number): void => {
+    let s = seed;
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const n = (s / 4294967296) * 2 - 1;
+      lp = lp * 0.6 + n * 0.4; // soften the highs as the tail goes on
+      const t = i / sampleRate;
+      const pre = Math.min(1, i / (sampleRate * 0.012)); // a few ms of pre-delay-like ramp
+      d[i] = lp * Math.exp(-t * 3.1) * pre;
+    }
+  };
+  chan(left, 22695477);
+  chan(right, 1103515245);
+}
+
 /** One sounding note or effect: an output gain plus the sources to stop on steal. */
 export class Voice {
   readonly sources: AudioScheduledSourceNode[] = [];
@@ -82,11 +124,14 @@ export class AudioEngine {
   sfx: GainNode | null = null;
   /** The music bed plays into this (ducked while a run plays). */
   music: GainNode | null = null;
+  /** Dry bus straight to the master (the rolling rumble stays out of the reverb). */
+  dry: GainNode | null = null;
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private voices: Voice[] = [];
   private _muted: boolean;
   private _volume: number;
+  private _musicVolume: number;
   private hidden = false;
   private readonly listeners: Array<() => void> = [];
   private readonly readyListeners: Array<() => void> = [];
@@ -97,6 +142,7 @@ export class AudioEngine {
   ) {
     this._muted = loadMuted(storage);
     this._volume = loadVolume(storage);
+    this._musicVolume = loadMusicVolume(storage);
   }
 
   static detect(): Ctor | null {
@@ -112,6 +158,10 @@ export class AudioEngine {
   }
   get volume(): number {
     return this._volume;
+  }
+  /** 0..1, how loud the ambient bed is. */
+  get musicVolume(): number {
+    return this._musicVolume;
   }
   /** True once the context exists (after the first gesture). */
   get unlocked(): boolean {
@@ -154,6 +204,12 @@ export class AudioEngine {
     this.applyState();
   }
 
+  setMusicVolume(v: number): void {
+    this._musicVolume = Math.min(1, Math.max(0, v));
+    saveMusicVolume(this._musicVolume, this.storage);
+    for (const fn of this.listeners) fn();
+  }
+
   /** Create or resume the context. Must be called from inside a user gesture the first time. */
   unlock(): void {
     if (!this.ctor) return;
@@ -173,8 +229,11 @@ export class AudioEngine {
         this.master = master;
         this.sfx = ctx.createGain();
         this.sfx.connect(master);
+        this.dry = ctx.createGain();
+        this.dry.connect(master);
         this.music = ctx.createGain();
         this.music.connect(master);
+        this.buildReverb(ctx, master);
         // A silent buffer in the gesture wakes iOS up.
         const b = ctx.createBuffer(1, 1, 22050);
         const s = ctx.createBufferSource();
@@ -189,6 +248,28 @@ export class AudioEngine {
       }
     }
     this.applyState();
+  }
+
+  /** Effects and the bed send a little into one shared convolution reverb (skipped when the context cannot). */
+  private buildReverb(ctx: AudioContext, master: GainNode): void {
+    if (typeof ctx.createConvolver !== 'function' || !this.sfx || !this.music) return;
+    const len = Math.floor(ctx.sampleRate * 2.4);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    fillImpulse(buf.getChannelData(0), buf.getChannelData(1), ctx.sampleRate);
+    const conv = ctx.createConvolver();
+    conv.buffer = buf;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.9;
+    conv.connect(wet);
+    wet.connect(master);
+    const send = (from: GainNode, amount: number): void => {
+      const g = ctx.createGain();
+      g.gain.value = amount;
+      from.connect(g);
+      g.connect(conv);
+    };
+    send(this.sfx, 0.34);
+    send(this.music, 0.5);
   }
 
   /** Listen for the first gestures on a target (window). Removes itself once the context runs. */

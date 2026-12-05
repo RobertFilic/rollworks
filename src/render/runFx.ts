@@ -31,6 +31,7 @@ export class RunFx {
     this.wispLeft = 0;
     this.wispAcc = 0;
     this.gs.motionTrail.clear();
+    this.gs.clearRipple();
   }
 
   /**
@@ -110,8 +111,10 @@ export class RunFx {
       case 'dust':
         gs.particles.dust(p.x, p.y - MARBLE_RADIUS, p.z, 0.8);
         break;
-      case 'confetti':
-        gs.particles.confetti(p.x, p.y + 0.3, p.z);
+      case 'solve-ripple':
+        // The goal glows and a wave of light crosses the tiles.
+        gs.particles.goalGlow(p.x, p.y - MARBLE_RADIUS, p.z);
+        gs.solveRipple(p.x, p.z);
         break;
       case 'squash':
         if (!calm) gs.marble.squash(Math.min(1, 0.45 + ev.speed * 0.12));
@@ -119,21 +122,7 @@ export class RunFx {
       case 'orbit':
         this.cam.startOrbit({ x: p.x, y: p.y, z: p.z });
         break;
-      case 'eyes-normal':
-        gs.marble.setExpression('normal');
-        break;
-      case 'eyes-wide':
-        gs.marble.setExpression('wide');
-        break;
-      case 'eyes-dizzy':
-        gs.marble.setExpression('dizzy');
-        break;
-      case 'eyes-happy':
-        gs.marble.setExpression('happy');
-        gs.marble.celebrate(!calm);
-        break;
-      case 'eyes-grumpy':
-        gs.marble.setExpression('grumpy');
+      default:
         break;
     }
   };

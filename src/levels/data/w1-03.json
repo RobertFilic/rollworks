@@ -3,16 +3,99 @@
   "id": "w1-03",
   "world": 1,
   "order": 3,
-  "name": { "en": "Down the Hill", "sl": "Po klancu navzdol" },
-  "radius": 3,
+  "name": {
+    "en": "Grand Tour",
+    "sl": "Velika tura"
+  },
+  "radius": 4,
   "fixed": [
-    { "id": "start", "type": "start", "q": -2, "r": 2, "level": 1, "rot": 0 },
-    { "id": "goal", "type": "goal", "q": 1, "r": -1, "level": 0, "rot": 0 }
+    {
+      "id": "start",
+      "type": "start",
+      "q": -4,
+      "r": 2,
+      "level": 1,
+      "rot": 1
+    },
+    {
+      "id": "f1",
+      "type": "straight",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "f2",
+      "type": "curve",
+      "q": 2,
+      "r": -2,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 4,
+      "r": -2,
+      "level": 0,
+      "rot": 0
+    }
   ],
-  "tray": { "drop": 1, "straight": 2 },
+  "tray": {
+    "drop": 1,
+    "curve": 2,
+    "straight": 4
+  },
   "solution": [
-    { "id": "d1", "type": "drop", "q": -1, "r": 1, "level": 0, "rot": 3 },
-    { "id": "s1", "type": "straight", "q": 0, "r": 0, "level": 0, "rot": 0 }
+    {
+      "id": "s1",
+      "type": "drop",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s2",
+      "type": "curve",
+      "q": -2,
+      "r": 2,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s3",
+      "type": "straight",
+      "q": -1,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "straight",
+      "q": 1,
+      "r": -1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s5",
+      "type": "straight",
+      "q": 3,
+      "r": -2,
+      "level": 0,
+      "rot": 1
+    }
   ],
-  "par": 2
+  "par": 5,
+  "terrain": [
+    {
+      "q": -4,
+      "r": 2,
+      "kind": "rock",
+      "height": 1
+    }
+  ]
 }

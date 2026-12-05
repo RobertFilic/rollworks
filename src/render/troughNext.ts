@@ -24,7 +24,7 @@ interface PP {
 export function troughProfile(fine = true): PP[] {
   const { innerHalf, outerHalf, floorRadius: R } = TROUGH;
   const thetaMax = Math.asin(innerHalf / R);
-  const Nh = fine ? 6 : 3;
+  const Nh = fine ? 5 : 3;
   const half: PP[] = [];
   for (let k = 0; k <= Nh; k++) {
     const th = (thetaMax * k) / Nh;
@@ -35,7 +35,7 @@ export function troughProfile(fine = true): PP[] {
   const cr = (outerHalf - innerHalf) / 2;
   const cv = vi + LIP_RISE;
   // Rounded lip: a half circle from the inner wall over the top to the outer wall.
-  const CAP = fine ? 6 : 3;
+  const CAP = fine ? 5 : 3;
   for (let k = 0; k <= CAP; k++) {
     const a = Math.PI - (Math.PI * k) / CAP;
     half.push({ u: cu + cr * Math.cos(a), v: cv + cr * Math.sin(a), bottom: false, shade: 1.04 });
@@ -80,7 +80,8 @@ export function simplifyPath(pts: readonly Vec3[], tol: number): Vec3[] {
 }
 
 export function roundTroughGeometry(allPoints: readonly Vec3[], plateTop: number, fine = true): BufferGeometry {
-  const points = simplifyPath(allPoints, 0.006);
+  // Coarser on the lower tiers: curved paths carry many samples and the trough is the biggest mesh of a piece.
+  const points = simplifyPath(allPoints, fine ? 0.006 : 0.02);
   const prof = troughProfile(fine);
   const depth = points.map((p) => Math.max(TROUGH.minDepth, p.y - plateTop));
   const lx: number[] = [];

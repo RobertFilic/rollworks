@@ -22,7 +22,9 @@ import { corner, hexesInRadius, hexKey, hexToWorld, neighbor } from '../core/hex
 import type { Hex, Side, TerrainTile } from '../core/types';
 import { COLORS } from './palette';
 import { hexPrism } from './hexShape';
-import { MOODS, type Mood } from './mood';
+import { MOODS, tilePalette, type Mood } from './mood';
+
+export { tilePalette };
 import type { Quality } from './settings';
 import { hillGeometry, pitGeometry, wallGeometry } from './terrainNext';
 import { lowWaterMaterial, richWaterMaterial, waterGeometry, waveLinesTexture, type RichWater, type WaterHex } from './waterNext';
@@ -37,20 +39,13 @@ export interface BoardView {
   dispose(): void;
 }
 
-const TILE_RADIUS = 0.95;
+const TILE_RADIUS = 0.968;
 /** Surface of the water: just under the tile tops so pools read as sunken, with the waves around it. */
 const WATER_Y = TILE_TOP - 0.01;
 
-/**
- * Ground tile colours per mood. The Valley's warm light turns the pale blue tile grey-lavender
- * (it kills the blue channel), so that world gets a clearly bluer, more saturated blue.
- */
-export function tilePalette(mood: Mood): readonly number[] {
-  return mood === 'valley' ? [COLORS.tiles[0], 0x9fcbff, COLORS.tiles[2]] : COLORS.tiles;
-}
 const TILE_DEPTH = 0.2;
-const INNER = 0.8;
-const BEVEL_DROP = 0.04;
+const INNER = 0.92;
+const BEVEL_DROP = 0.012;
 const EDGE_TOP = TILE_TOP - 0.045;
 const EDGE_BOTTOM = TILE_TOP - 0.35;
 
@@ -105,7 +100,7 @@ export class NextBoardMesh implements BoardView {
   private rich: RichWater | null = null;
   private readonly unitPrism = hexPrism(1, 0, 1);
 
-  constructor(radius: number, terrain: readonly TerrainTile[] = [], mood: Mood = 'meadow', quality: Quality = 'medium') {
+  constructor(radius: number, terrain: readonly TerrainTile[] = [], mood: Mood = 'fog', quality: Quality = 'medium') {
     const tiles = tilePalette(mood);
     const hexes = hexesInRadius(radius);
     const kinds = new Map<string, TerrainTile>();
@@ -150,7 +145,7 @@ export class NextBoardMesh implements BoardView {
       }
       return out;
     };
-    const edgeCol = new Color(COLORS.tileEdge);
+    const edgeCol = new Color(MOODS[mood].tileEdge);
     const tileCol = new Color();
 
     for (const h of hexes) {
@@ -181,8 +176,11 @@ export class NextBoardMesh implements BoardView {
           tri(inner[j]!, outer[i]!, outer[j]!, tileCol, tileCol, tileCol, aoJ * 0.99, aoOi * 0.84, aoOj * 0.84, hint);
           // Side wall.
           const sh = [mid[0]! - p.x, 0, mid[2]! - p.z];
-          tri(outer[i]!, low[i]!, outer[j]!, tileCol, tileCol, tileCol, aoOi * 0.66, aoOi * 0.48, aoOj * 0.66, sh);
-          tri(outer[j]!, low[i]!, low[j]!, tileCol, tileCol, tileCol, aoOj * 0.66, aoOi * 0.48, aoOj * 0.48, sh);
+          // Lower tiers skip it: the edge slab below shows through the gaps, so it is never seen.
+          if (quality === 'high') {
+            tri(outer[i]!, low[i]!, outer[j]!, tileCol, tileCol, tileCol, aoOi * 0.66, aoOi * 0.48, aoOj * 0.66, sh);
+            tri(outer[j]!, low[i]!, low[j]!, tileCol, tileCol, tileCol, aoOj * 0.66, aoOi * 0.48, aoOj * 0.48, sh);
+          }
         }
       }
       if (solid) {
@@ -220,7 +218,7 @@ export class NextBoardMesh implements BoardView {
     }
     const hlGeo = new ShapeGeometry(hl);
     hlGeo.rotateX(-Math.PI / 2);
-    this.highlightMat = new MeshBasicMaterial({ color: COLORS.highlight, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide });
+    this.highlightMat = new MeshBasicMaterial({ color: COLORS.highlight, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide, forceSinglePass: true });
     this.highlight = new Mesh(hlGeo, this.highlightMat);
     this.highlight.visible = false;
     this.highlight.renderOrder = 1;
@@ -263,7 +261,7 @@ export class NextBoardMesh implements BoardView {
           placed(g, p.x, p.z);
         } else {
           let g = hillCache.get(hgt);
-          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 22 : quality === 'medium' ? 28 : 34).toNonIndexed()));
+          if (!g) hillCache.set(hgt, (g = hillGeometry(hgt, quality === 'low' ? 14 : quality === 'medium' ? 20 : 22).toNonIndexed()));
           placed(g, p.x, p.z);
         }
       }
@@ -276,7 +274,8 @@ export class NextBoardMesh implements BoardView {
       shapes.forEach((q) => q.dispose());
       const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.6 });
       const mesh = new Mesh(g, m);
-      mesh.castShadow = true;
+      // Hills and walls throw no shadow: their baked occlusion already grounds them (one pass fewer over them).
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       this.group.add(mesh);
       this.geos.push(g);
@@ -292,11 +291,11 @@ export class NextBoardMesh implements BoardView {
     }
     this.waterMap = waterHexes.length && quality === 'low' ? waveLinesTexture() : null;
     if (waterHexes.length) {
-      const g = waterGeometry(waterHexes, WATER_Y, quality === 'low' ? 3 : 5);
+      const g = waterGeometry(waterHexes, WATER_Y, quality === 'high' ? 4 : 3);
       if (quality === 'low') {
         this.waterMat = lowWaterMaterial(this.waterMap);
       } else {
-        this.rich = richWaterMaterial({ sky: 0xc4e8ff, sun: MOODS[mood].sunPos });
+        this.rich = richWaterMaterial({ sky: MOODS[mood].skyMid, sun: MOODS[mood].sunPos });
         this.waterMat = this.rich.material;
       }
       const mesh = new Mesh(g, this.waterMat);

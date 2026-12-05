@@ -1,4 +1,4 @@
-/** The "New marble!" celebration card, shown after a win that crosses a star threshold. */
+/** The "New material" sheet, shown after a solve that crosses a marks threshold. */
 import type { MarbleDef } from '../marbles/catalogue';
 import { getLang, onLangChange, t } from './i18n';
 import { marbleSvg } from './marblePreview';
@@ -43,21 +43,21 @@ export class UnlockCard {
     if (!def) return;
     const lang = getLang();
     const card = document.createElement('div');
-    card.className = 'ui-unlock-card';
+    card.className = 'ui-win-sheet ui-unlock-sheet';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-live', 'polite');
     card.dataset.marble = def.id;
     const head = document.createElement('div');
-    head.className = 'ui-unlock-head';
+    head.className = 'ui-win-where';
     head.textContent = t('marbleNew');
     const pic = document.createElement('div');
     pic.className = 'ui-unlock-pic';
     pic.innerHTML = marbleSvg(def);
     const name = document.createElement('div');
-    name.className = 'ui-unlock-name';
+    name.className = 'ui-win-text';
     name.textContent = def.name[lang];
     const blurb = document.createElement('div');
-    blurb.className = 'ui-unlock-blurb';
+    blurb.className = 'ui-win-note';
     blurb.textContent = def.blurb[lang];
     const use = document.createElement('button');
     use.type = 'button';
@@ -69,7 +69,7 @@ export class UnlockCard {
     });
     const later = document.createElement('button');
     later.type = 'button';
-    later.className = 'ui-btn ui-win-btn';
+    later.className = 'ui-btn ui-win-btn quiet';
     later.textContent = t('later');
     later.addEventListener('click', () => this.hide());
     const box = document.createElement('div');

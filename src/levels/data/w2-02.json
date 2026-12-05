@@ -4,75 +4,95 @@
   "world": 2,
   "order": 2,
   "name": {
-    "en": "Over the Pond",
-    "sl": "Čez ribnik"
+    "en": "Chasm",
+    "sl": "Prepad"
   },
   "radius": 3,
   "terrain": [
     {
       "q": 0,
       "r": -3,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": -2,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": -1,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": 0,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": 1,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": 2,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 0,
       "r": 3,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": -3,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": -2,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": -1,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": 0,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": 1,
-      "kind": "water"
+      "kind": "void"
     },
     {
       "q": 1,
       "r": 2,
-      "kind": "water"
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "void"
+    },
+    {
+      "q": -2,
+      "r": 3,
+      "kind": "void"
+    },
+    {
+      "q": -3,
+      "r": 3,
+      "kind": "void"
     }
   ],
   "fixed": [
@@ -80,58 +100,66 @@
       "id": "start",
       "type": "start",
       "q": -3,
-      "r": 2,
+      "r": 0,
       "level": 0,
-      "rot": 0
+      "rot": 2
     },
     {
       "id": "goal",
       "type": "goal",
-      "q": 2,
-      "r": -1,
+      "q": 3,
+      "r": -3,
       "level": 0,
       "rot": 0
     }
   ],
   "tray": {
     "straight": 2,
-    "curve": 1,
+    "curve": 3,
     "cannon": 1,
     "catcher": 1
   },
   "solution": [
     {
       "id": "s1",
-      "type": "curve",
-      "q": -2,
+      "type": "straight",
+      "q": -3,
       "r": 1,
       "level": 0,
-      "rot": 1
+      "rot": 2
     },
     {
       "id": "s2",
+      "type": "curve",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": -2,
+      "r": 2,
+      "level": 0,
+      "rot": 4
+    },
+    {
+      "id": "s4",
       "type": "cannon",
       "q": -1,
       "r": 1,
       "level": 0,
-      "rot": 1
+      "rot": 0
     },
     {
-      "id": "s3",
+      "id": "s5",
       "type": "catcher",
       "q": 2,
-      "r": 1,
+      "r": -2,
       "level": 0,
-      "rot": 5
-    },
-    {
-      "id": "s4",
-      "type": "straight",
-      "q": 2,
-      "r": 0,
-      "level": 0,
-      "rot": 5
+      "rot": 0
     }
   ],
-  "par": 4
+  "par": 5
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AudioEngine, loadMuted, saveMuted, loadVolume, saveVolume, MAX_VOICES, type StorageLike } from '../src/audio/engine';
+import { AudioEngine, fillImpulse, loadMuted, saveMuted, loadMusicVolume, saveMusicVolume, loadVolume, saveVolume, MAX_VOICES, type StorageLike } from '../src/audio/engine';
 import { MelodyBuilder, SCALES, degreeToMidi, inScale, notesFor, pitchDegree, scaleFor, type Inst } from '../src/audio/music';
 import { Sound } from '../src/audio/sound';
 import { SOUND_SET_IDS, TUNE_INSTS, voiceFor, type SoundSetId } from '../src/audio/soundSets';
@@ -104,9 +104,16 @@ describe('music mapping', () => {
     expect(w3.midi).toBe(degreeToMidi(SCALES[3]!, 7));
   });
 
-  it('ends a goal with a chord and a fanfare', () => {
+  it('ends a goal with a chord and the opening resolution (the same two notes as ever; only the voicing is soft now)', () => {
     const n = new MelodyBuilder(2).push(ev('goal'));
     expect(n.map((x) => x.inst)).toEqual(['chord', 'fanfare']);
+  });
+
+  it('the introduction chapter (world 0) uses the first scale', () => {
+    expect(scaleFor(0)).toBe(SCALES[1]);
+    const a = notesFor(run('w2-02').events, 0);
+    const b = notesFor(run('w2-02').events, 1);
+    expect(a).toEqual(b);
   });
 });
 
@@ -160,6 +167,35 @@ describe('audio engine', () => {
     expect(loadVolume(store)).toBe(1);
   });
 
+  it('remembers the music level separately and clamps it', () => {
+    const store = memStore();
+    expect(loadMusicVolume(store)).toBe(1);
+    const a = new AudioEngine(store, null);
+    a.setMusicVolume(0.3);
+    expect(store.data['rollworks.music']).toBe('0.3');
+    expect(new AudioEngine(store, null).musicVolume).toBeCloseTo(0.3);
+    a.setMusicVolume(7);
+    expect(a.musicVolume).toBe(1);
+    saveMusicVolume(-2, store);
+    expect(loadMusicVolume(store)).toBe(0);
+  });
+
+  it('generates a deterministic, decaying stereo impulse for the reverb', () => {
+    const mk = () => {
+      const l = new Float32Array(4800);
+      const r = new Float32Array(4800);
+      fillImpulse(l, r, 2000);
+      return [l, r] as const;
+    };
+    const [l1, r1] = mk();
+    const [l2] = mk();
+    expect(Array.from(l1)).toEqual(Array.from(l2));
+    expect(Array.from(l1)).not.toEqual(Array.from(r1)); // two decorrelated channels
+    const energy = (a: Float32Array, from: number, to: number) => a.slice(from, to).reduce((s, x) => s + x * x, 0);
+    expect(energy(l1, 0, 800)).toBeGreaterThan(energy(l1, 3200, 4000) * 5); // it dies away
+    expect(Math.max(...Array.from(l1).map(Math.abs))).toBeLessThanOrEqual(1);
+  });
+
   it('survives blocked storage', () => {
     const bad: StorageLike = {
       getItem: () => {
@@ -184,6 +220,7 @@ describe('audio engine', () => {
       createGain = node;
       createDynamicsCompressor = node;
       createBuffer = () => ({ getChannelData: () => new Float32Array(16) });
+      createConvolver = () => ({ buffer: null, connect() {}, disconnect() {} });
       createBufferSource = node;
       resume = async () => {};
       suspend = async () => {};
@@ -214,7 +251,7 @@ describe('marble sound sets', () => {
       s.update(60, 1);
       return s.log!.filter((l) => l.voice !== undefined);
     };
-    const base = runSet('marimba');
+    const base = runSet('felt');
     expect(base.length).toBeGreaterThan(5);
     for (const set of sets) {
       const got = runSet(set);
@@ -225,12 +262,12 @@ describe('marble sound sets', () => {
   it('gives each set its own instrument for the tune and shares the effects', () => {
     const tune = new Set(sets.map((s) => voiceFor(s, 'marimba')));
     expect(tune.size).toBe(sets.length);
-    expect(voiceFor('marimba', 'marimba')).toBe('marimba');
+    expect(voiceFor('felt', 'marimba')).toBe('marimba');
     for (const set of sets) {
       for (const inst of ['boom', 'splash', 'bonk', 'aww', 'fanfare', 'chord', 'bell'] as Inst[]) expect(voiceFor(set, inst)).toBe(inst);
       for (const inst of TUNE_INSTS) {
         const id = voiceFor(set, inst);
-        if (set !== 'marimba') expect(Object.keys(TIMBRES), `${set} ${inst}`).toContain(id);
+        if (set !== 'felt') expect(Object.keys(TIMBRES), `${set} ${inst}`).toContain(id);
       }
     }
   });
@@ -238,7 +275,7 @@ describe('marble sound sets', () => {
   it('every marble sound set has an instrument function and previews play 3 notes', () => {
     for (const m of MARBLES) {
       const id = voiceFor(m.sound, 'marimba');
-      if (m.sound !== 'marimba') expect(typeof (TIMBRES as Record<string, unknown>)[id]).toBe('function');
+      if (m.sound !== 'felt') expect(typeof (TIMBRES as Record<string, unknown>)[id]).toBe('function');
       const s = new Sound(new AudioEngine(memStore(), null));
       s.log = [];
       s.previewMarble(m.sound);

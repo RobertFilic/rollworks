@@ -1,28 +1,27 @@
 /**
- * One pooled particle system for every puff, spark and confetti of the 'next' look. A single
+ * One pooled particle system for every puff, mote and glow of the 'next' look. A single
  * THREE.Points with preallocated typed arrays: nothing is allocated while playing. Sizes are in
  * world units (scaled to pixels from the camera each frame), so the effects read the same at any zoom.
  */
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, LinearFilter, NormalBlending, Points, ShaderMaterial, SRGBColorSpace, type Texture } from 'three';
-import { COLORS } from './palette';
+import { FX } from './palette';
 import type { Quality } from './settings';
 
 const POOL = 360;
 const ATTRS = ['position', 'aColor', 'aSize', 'aShape', 'aRot'] as const;
 
 const SHAPE_PUFF = 0;
-const SHAPE_STAR = 1;
 const SHAPE_DISC = 2;
-const SHAPE_SPARK = 3;
-const SHAPE_FLASH = 4;
 const SHAPE_RING = 5;
 /** Shaded smoke puffs from the 2x2 atlas: shapes SHAPE_SMOKE .. SHAPE_SMOKE + 3. */
 const SHAPE_SMOKE = 10;
 const SMOKE_CELLS = 4;
 
-/** Warm white fresh from the barrel, drifting to a light grey as it thins out. */
-const SMOKE_WARM = new Color(0xfff7ec);
-const SMOKE_GREY = new Color(0xd4d8e6);
+/** Warm bone fresh from the barrel, drifting to a cool slate-grey as it thins out. */
+const SMOKE_WARM = new Color(FX.dustWarm);
+const SMOKE_GREY = new Color(FX.dustCool);
+/** Overall opacity of the vapour: soft and see-through, never a solid cartoon cloud. */
+const SMOKE_ALPHA = 0.72;
 /** A light breeze (world units / s) that carries smoke away as it grows. */
 const WIND_X = 0.32;
 const WIND_Z = -0.16;
@@ -33,8 +32,8 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 
 /**
- * One 128 px canvas, 2x2 cells of 64 px, each a cartoon "volumetric" puff: a cluster of round
- * lobes, lit from the top left (warm white), shaded underneath (cool grey-lilac) with soft creases
+ * One 128 px canvas, 2x2 cells of 64 px, each a soft "volumetric" puff: a cluster of round
+ * lobes, lit from the top left (warm bone), shaded underneath (cool slate) with soft creases
  * where lobes overlap. Drawn once; tinted per particle in the shader.
  */
 export function smokeAtlas(): CanvasTexture | null {
@@ -53,9 +52,9 @@ export function smokeAtlas(): CanvasTexture | null {
     [[-0.22, 0.2, 0.4], [0.28, 0.16, 0.38], [0, -0.2, 0.44], [-0.42, -0.14, 0.26], [0.46, -0.2, 0.25]],
   ];
   const mixc = (a: number[], b: number[], t: number): string => `${Math.round(a[0]! + (b[0]! - a[0]!) * t)},${Math.round(a[1]! + (b[1]! - a[1]!) * t)},${Math.round(a[2]! + (b[2]! - a[2]!) * t)}`;
-  const LIGHT = [255, 254, 250];
-  const MID = [247, 244, 245];
-  const SHADE = [196, 198, 226];
+  const LIGHT = [250, 248, 242];
+  const MID = [236, 236, 236];
+  const SHADE = [186, 192, 206];
   for (let cell = 0; cell < SMOKE_CELLS; cell++) {
     const ox = (cell % 2) * C;
     const oy = Math.floor(cell / 2) * C;
@@ -82,9 +81,9 @@ export function smokeAtlas(): CanvasTexture | null {
     // One soft light from above over the whole puff: warm on top, cool underneath.
     g.globalCompositeOperation = 'source-atop';
     const sh = g.createLinearGradient(0, oy + 4, 0, oy + C - 4);
-    sh.addColorStop(0, 'rgba(255,240,214,0.3)');
+    sh.addColorStop(0, 'rgba(255,244,226,0.22)');
     sh.addColorStop(0.5, 'rgba(255,255,255,0)');
-    sh.addColorStop(1, 'rgba(150,158,204,0.3)');
+    sh.addColorStop(1, 'rgba(140,150,176,0.26)');
     g.fillStyle = sh;
     g.fillRect(ox, oy, C, C);
     g.restore();
@@ -284,7 +283,7 @@ export class Particles {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + this.rnd() * 0.8;
       const sp = 0.5 + this.rnd() * 0.6;
-      this.spawn(x + Math.cos(a) * 0.1, y, z + Math.sin(a) * 0.1, Math.cos(a) * sp * strength, 0.25 + this.rnd() * 0.3, Math.sin(a) * sp * strength, 0.5 + this.rnd() * 0.2, 0.16, 0.42 * (0.7 + strength * 0.3), 0xf3ead8, 0.7, 0, 3.2, SHAPE_PUFF);
+      this.spawn(x + Math.cos(a) * 0.1, y, z + Math.sin(a) * 0.1, Math.cos(a) * sp * strength, 0.25 + this.rnd() * 0.3, Math.sin(a) * sp * strength, 0.5 + this.rnd() * 0.2, 0.16, 0.42 * (0.7 + strength * 0.3), FX.dustWarm, 0.5, 0, 3.2, SHAPE_PUFF);
     }
   }
 
@@ -308,11 +307,10 @@ export class Particles {
     const fx = x + (cam ? cam.x * 0.8 : 0);
     const fy = y + (cam ? cam.y * 0.8 : 0);
     const fz = z + (cam ? cam.z * 0.8 : 0);
-    // Flash: a white-hot star on a warm glow, plus a quick orange halo.
-    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.13, 1.9, 3.0, 0xfff2b0, hot, 0, 0, SHAPE_FLASH);
-    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.1, 1.2, 1.9, 0xffa63a, 0.5 * hot, 0, 0, SHAPE_PUFF);
-    // Boom ring.
-    this.spawn(fx, fy + 0.04, fz, dx * 0.6, 0.1, dz * 0.6, 0.35, 0.7, 3.4, 0xffffff, 0.85, 0, 2.5, SHAPE_RING);
+    // Flash: a soft pool of warm light (no spikes), and one quiet ring.
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.22, 1.3, 2.6, FX.flash, 0.55 * hot, 0, 0, SHAPE_PUFF);
+    this.spawn(fx, fy + 0.04, fz, 0, 0, 0, 0.16, 0.8, 1.6, FX.glow, 0.4 * hot, 0, 0, SHAPE_PUFF);
+    this.spawn(fx, fy + 0.04, fz, dx * 0.6, 0.1, dz * 0.6, 0.45, 0.7, 3.2, FX.spark, 0.4, 0, 2.5, SHAPE_RING);
 
     const ox = cam ? cam.x * 0.3 : 0;
     const oy = cam ? cam.y * 0.3 : 0;
@@ -336,8 +334,8 @@ export class Particles {
         1.2 + this.rnd() * 0.4, 0.5 + this.rnd() * 0.25, s1, 0.95, 1.6 + this.rnd() * 0.7, 0.35 + this.rnd() * 0.3,
       );
     }
-    for (let k = 0; k < 6; k++) {
-      this.spawn(x, y, z, dx * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.6 + this.rnd() * 0.9, dz * (1.8 + this.rnd() * 1.4) + (this.rnd() - 0.5) * 0.9, 0.4, 0.2, 0.03, 0xffd36a, 1, 2, 1.2, SHAPE_SPARK);
+    for (let k = 0; k < 3; k++) {
+      this.spawn(x, y, z, dx * (1.6 + this.rnd() * 1.2) + (this.rnd() - 0.5) * 0.8, 0.5 + this.rnd() * 0.8, dz * (1.6 + this.rnd() * 1.2) + (this.rnd() - 0.5) * 0.8, 0.5, 0.07, 0.015, FX.glow, 0.8, 1.6, 1.4, SHAPE_DISC);
     }
   }
 
@@ -349,46 +347,46 @@ export class Particles {
 
   /** Trampoline "boing": a flash on the pad, two quick rings and a little dust. */
   boing(x: number, y: number, z: number): void {
-    this.spawn(x, y + 0.2, z, 0, 0, 0, 0.16, 0.9, 1.9, 0xbfe3ff, 0.95, 0, 0, SHAPE_FLASH);
-    this.spawn(x, y + 0.04, z, 0, 0.05, 0, 0.36, 0.5, 2.6, 0xffffff, 0.95, 0, 0, SHAPE_RING);
-    this.spawn(x, y + 0.04, z, 0, 0.12, 0, 0.5, 0.35, 3.4, 0x7fbfff, 0.85, 0, 0, SHAPE_RING);
+    this.spawn(x, y + 0.2, z, 0, 0, 0, 0.24, 0.8, 1.7, 0xdfe8f0, 0.5, 0, 0, SHAPE_PUFF);
+    this.spawn(x, y + 0.04, z, 0, 0.05, 0, 0.45, 0.5, 2.6, FX.spark, 0.5, 0, 0, SHAPE_RING);
+    this.spawn(x, y + 0.04, z, 0, 0.12, 0, 0.6, 0.35, 3.4, 0xaec4d6, 0.4, 0, 0, SHAPE_RING);
     // A small ring of shaded dust puffs thrown out from the pad.
     const n = this.density < 0.7 ? 4 : 6;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + this.rnd() * 0.6;
       const sp = 0.6 + this.rnd() * 0.5;
-      this.puff(x + Math.cos(a) * 0.25, y + 0.05, z + Math.sin(a) * 0.25, Math.cos(a) * sp, 0.25 + this.rnd() * 0.25, Math.sin(a) * sp, 0.9 + this.rnd() * 0.3, 0.2, 0.7 + this.rnd() * 0.3, 0.9, 2.2, 0.25);
+      this.puff(x + Math.cos(a) * 0.25, y + 0.05, z + Math.sin(a) * 0.25, Math.cos(a) * sp, 0.25 + this.rnd() * 0.25, Math.sin(a) * sp, 0.9 + this.rnd() * 0.3, 0.2, 0.7 + this.rnd() * 0.3, 0.7, 2.2, 0.25);
     }
   }
 
-  /** Water splash: blue droplets thrown up, a pale ring puff. */
+  /** Water splash: pale droplets thrown up, a soft ring puff. */
   splash(x: number, y: number, z: number): void {
     const n = this.count(22);
     for (let k = 0; k < n; k++) {
       const a = this.rnd() * 6.283;
       const sp = 0.3 + this.rnd() * 0.9;
-      this.spawn(x, y, z, Math.cos(a) * sp, 2.2 + this.rnd() * 2.2, Math.sin(a) * sp, 0.75 + this.rnd() * 0.3, 0.08 + this.rnd() * 0.05, 0.05, k % 4 === 0 ? 0xffffff : 0x66c4ff, 0.95, 9, 0.4, SHAPE_DISC);
+      this.spawn(x, y, z, Math.cos(a) * sp, 2.2 + this.rnd() * 2.2, Math.sin(a) * sp, 0.75 + this.rnd() * 0.3, 0.08 + this.rnd() * 0.05, 0.05, k % 4 === 0 ? 0xf0f3ef : 0x9cc4d6, 0.85, 9, 0.4, SHAPE_DISC);
     }
     for (let k = 0; k < this.count(6); k++) {
       const a = (k / 6) * 6.283;
-      this.spawn(x, y + 0.02, z, Math.cos(a) * 0.9, 0.2, Math.sin(a) * 0.9, 0.55, 0.16, 0.5, 0xe6f6ff, 0.65, 0, 3, SHAPE_PUFF);
+      this.spawn(x, y + 0.02, z, Math.cos(a) * 0.9, 0.2, Math.sin(a) * 0.9, 0.55, 0.16, 0.5, 0xdfeaee, 0.5, 0, 3, SHAPE_PUFF);
     }
   }
 
-  /** Cartoon "bonk": yellow stars flying out around a point. */
+  /** Hitting a wall: a small puff of stone dust and a few chips falling. No stars. */
   bonk(x: number, y: number, z: number): void {
-    const n = this.count(6);
+    const n = this.count(5);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + this.rnd() * 0.4;
-      const sp = 0.9 + this.rnd() * 0.5;
-      this.spawn(x, y + 0.1, z, Math.cos(a) * sp, 1.8 + this.rnd() * 0.8, Math.sin(a) * sp, 0.8, 0.26, 0.14, k % 2 ? 0xffe14a : 0xffffff, 1, 6, 0.6, SHAPE_STAR);
+      const sp = 0.6 + this.rnd() * 0.4;
+      this.spawn(x, y + 0.1, z, Math.cos(a) * sp, 1.2 + this.rnd() * 0.6, Math.sin(a) * sp, 0.6, 0.06, 0.03, FX.dustCool, 0.8, 6, 0.6, SHAPE_DISC);
     }
-    this.dust(x, y - 0.1, z, 0.6);
+    this.dust(x, y - 0.1, z, 0.7);
   }
 
-  /** Tiny trail sparkle, left behind a rolling marble. */
+  /** A faint mote of light left behind a rolling marble (only the shimmering materials). */
   sparkle(x: number, y: number, z: number): void {
-    this.spawn(x + (this.rnd() - 0.5) * 0.1, y + (this.rnd() - 0.2) * 0.1, z + (this.rnd() - 0.5) * 0.1, (this.rnd() - 0.5) * 0.2, 0.15 + this.rnd() * 0.2, (this.rnd() - 0.5) * 0.2, 0.55, 0.15, 0.02, this.rnd() < 0.5 ? 0xffffff : 0xffe9a8, 0.95, 0, 1.2, SHAPE_SPARK);
+    this.spawn(x + (this.rnd() - 0.5) * 0.1, y + (this.rnd() - 0.2) * 0.1, z + (this.rnd() - 0.5) * 0.1, (this.rnd() - 0.5) * 0.12, 0.1 + this.rnd() * 0.12, (this.rnd() - 0.5) * 0.12, 0.8, 0.07, 0.01, FX.spark, 0.55, 0, 1.2, SHAPE_DISC);
   }
 
   /** Catcher swirl: sparkles spiralling in around the funnel mouth. */
@@ -399,22 +397,19 @@ export class Particles {
       const r = 0.55;
       const sp = 1.6;
       // Start on the rim moving tangentially; the velocity keeps turning, so the path spirals inward.
-      this.spawn(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, -Math.sin(a) * sp, 0.4, Math.cos(a) * sp, 0.7, 0.14, 0.03, k % 2 ? 0xd5f27a : 0xffffff, 1, -0.5, 1.6, SHAPE_SPARK, 5.5);
+      this.spawn(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, -Math.sin(a) * sp, 0.4, Math.cos(a) * sp, 0.8, 0.09, 0.02, k % 2 ? FX.glow : FX.spark, 0.8, -0.5, 1.6, SHAPE_DISC, 5.5);
     }
   }
 
-  /** Gravity confetti bursting up from the goal. */
-  confetti(x: number, y: number, z: number): void {
-    const n = this.count(110);
+  /** The goal on a solve: a soft glow that blooms over the cup and a few motes of light rising slowly. */
+  goalGlow(x: number, y: number, z: number): void {
+    this.spawn(x, y + 0.05, z, 0, 0.12, 0, 2.2, 0.8, 3.0, FX.glow, 0.6, 0, 0.6, SHAPE_PUFF);
+    this.spawn(x, y + 0.2, z, 0, 0.2, 0, 1.6, 0.4, 1.8, FX.flash, 0.5, 0, 0.8, SHAPE_PUFF);
+    const n = this.count(10);
     for (let k = 0; k < n; k++) {
       const a = this.rnd() * 6.283;
-      const sp = 0.8 + this.rnd() * 2.4;
-      const hex = COLORS.confetti[k % COLORS.confetti.length]!;
-      this.spawn(x, y, z, Math.cos(a) * sp, 3.6 + this.rnd() * 3.4, Math.sin(a) * sp, 1.8 + this.rnd() * 1.2, 0.1 + this.rnd() * 0.07, 0.1, hex, 1, 8, 0.45, SHAPE_DISC, 0, 1);
-    }
-    for (let k = 0; k < this.count(8); k++) {
-      const a = (k / 8) * 6.283;
-      this.spawn(x, y, z, Math.cos(a) * 1.4, 2.5 + this.rnd(), Math.sin(a) * 1.4, 1.1, 0.3, 0.12, k % 2 ? 0xffe14a : 0xffffff, 1, 5, 0.8, SHAPE_STAR);
+      const r = 0.1 + this.rnd() * 0.3;
+      this.spawn(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r, Math.cos(a) * 0.1, 0.35 + this.rnd() * 0.35, Math.sin(a) * 0.1, 1.8 + this.rnd() * 1.0, 0.07 + this.rnd() * 0.04, 0.02, FX.spark, 0.9, -0.1, 0.5, SHAPE_DISC);
     }
   }
 
@@ -481,7 +476,7 @@ export class Particles {
         this.col[o] = SMOKE_WARM.r + (SMOKE_GREY.r - SMOKE_WARM.r) * g;
         this.col[o + 1] = SMOKE_WARM.g + (SMOKE_GREY.g - SMOKE_WARM.g) * g;
         this.col[o + 2] = SMOKE_WARM.b + (SMOKE_GREY.b - SMOKE_WARM.b) * g;
-        this.col[o + 3] = this.a0[i]! * Math.min(1, k / 0.04) * (1 - smooth(0.34, 1, k));
+        this.col[o + 3] = this.a0[i]! * SMOKE_ALPHA * Math.min(1, k / 0.08) * (1 - smooth(0.3, 1, k));
         continue;
       }
       let size = this.s0[i]! + (this.s1[i]! - this.s0[i]!) * k;

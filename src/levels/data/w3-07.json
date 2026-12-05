@@ -1,0 +1,389 @@
+{
+  "format": 1,
+  "id": "w3-07",
+  "world": 3,
+  "order": 7,
+  "name": {
+    "en": "Chorale",
+    "sl": "Koral"
+  },
+  "radius": 4,
+  "terrain": [
+    {
+      "q": -4,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 0,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": -1,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 1,
+      "r": -4,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 4,
+      "r": -4,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 4,
+      "r": -3,
+      "kind": "rock",
+      "height": 2
+    },
+    {
+      "q": 2,
+      "r": -4,
+      "kind": "rock",
+      "height": 1
+    }
+  ],
+  "bells": [
+    {
+      "q": -4,
+      "r": 2,
+      "note": 0
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "note": 1
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "note": 2
+    },
+    {
+      "q": 3,
+      "r": -4,
+      "note": 4
+    }
+  ],
+  "melody": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "fixed": [
+    {
+      "id": "start",
+      "type": "start",
+      "q": -4,
+      "r": 4,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "goal",
+      "type": "goal",
+      "q": 4,
+      "r": -3,
+      "level": 2,
+      "rot": 1
+    }
+  ],
+  "tray": {
+    "straight": 2,
+    "curve": 2,
+    "lift": 2,
+    "cannon": 1,
+    "catcher": 2,
+    "trampoline": 1
+  },
+  "solution": [
+    {
+      "id": "s1",
+      "type": "straight",
+      "q": -4,
+      "r": 3,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s2",
+      "type": "straight",
+      "q": -4,
+      "r": 2,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s3",
+      "type": "curve",
+      "q": -4,
+      "r": 1,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s4",
+      "type": "lift",
+      "q": -3,
+      "r": 0,
+      "level": 0,
+      "rot": 0
+    },
+    {
+      "id": "s5",
+      "type": "cannon",
+      "q": -2,
+      "r": -1,
+      "level": 2,
+      "rot": 0
+    },
+    {
+      "id": "s6",
+      "type": "catcher",
+      "q": 1,
+      "r": -4,
+      "level": 2,
+      "rot": 1
+    },
+    {
+      "id": "s7",
+      "type": "trampoline",
+      "q": 2,
+      "r": -4,
+      "level": 1,
+      "rot": 1
+    },
+    {
+      "id": "s8",
+      "type": "catcher",
+      "q": 4,
+      "r": -4,
+      "level": 2,
+      "rot": 2
+    }
+  ],
+  "par": 8
+}

@@ -4,103 +4,265 @@
   "world": 2,
   "order": 6,
   "name": {
-    "en": "Boing!",
-    "sl": "Boing!"
+    "en": "Island Hop",
+    "sl": "Skok med otoki"
   },
-  "radius": 3,
+  "radius": 4,
   "terrain": [
     {
-      "q": -1,
+      "q": -4,
       "r": 0,
-      "kind": "void"
+      "kind": "water"
     },
     {
-      "q": 0,
-      "r": 0,
-      "kind": "void"
-    },
-    {
-      "q": 0,
+      "q": -4,
       "r": 1,
-      "kind": "void"
+      "kind": "water"
+    },
+    {
+      "q": -4,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -3,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -2,
+      "r": 4,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 1,
+      "kind": "water"
     },
     {
       "q": -1,
       "r": 2,
-      "kind": "void"
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": -1,
+      "r": 4,
+      "kind": "water"
     },
     {
       "q": 0,
-      "r": 2,
-      "kind": "void"
+      "r": -4,
+      "kind": "water"
     },
     {
-      "q": 1,
-      "r": 0,
-      "kind": "void"
+      "q": 0,
+      "r": -2,
+      "kind": "water"
     },
     {
       "q": 0,
       "r": -1,
-      "kind": "void"
+      "kind": "water"
     },
     {
-      "q": -3,
-      "r": 1,
-      "kind": "void"
+      "q": 0,
+      "r": 3,
+      "kind": "water"
     },
     {
-      "q": -3,
-      "r": 2,
-      "kind": "void"
+      "q": 0,
+      "r": 4,
+      "kind": "water"
     },
     {
-      "q": -2,
-      "r": 2,
-      "kind": "void"
+      "q": 1,
+      "r": -4,
+      "kind": "water"
     },
     {
-      "q": -1,
+      "q": 1,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 1,
       "r": -1,
-      "kind": "void"
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "kind": "water"
     },
     {
       "q": 1,
       "r": 2,
-      "kind": "void"
-    },
-    {
-      "q": -3,
-      "r": 0,
-      "kind": "rock",
-      "height": 2
-    },
-    {
-      "q": -2,
-      "r": 0,
-      "kind": "rock",
-      "height": 2
-    },
-    {
-      "q": -2,
-      "r": 1,
-      "kind": "rock",
-      "height": 2
+      "kind": "water"
     },
     {
       "q": 1,
-      "r": 1,
-      "kind": "rock",
-      "height": 2
+      "r": 3,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "kind": "water"
     },
     {
       "q": 2,
       "r": 1,
-      "kind": "rock",
-      "height": 2
+      "kind": "water"
     },
     {
-      "q": -1,
+      "q": 2,
+      "r": 2,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -4,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -3,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -2,
+      "kind": "water"
+    },
+    {
+      "q": 4,
+      "r": -1,
+      "kind": "water"
+    },
+    {
+      "q": -4,
+      "r": 4,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 4,
+      "r": 0,
+      "kind": "rock",
+      "height": 1
+    },
+    {
+      "q": 3,
       "r": 1,
       "kind": "rock",
       "height": 1
@@ -110,60 +272,75 @@
     {
       "id": "start",
       "type": "start",
-      "q": -3,
-      "r": 0,
-      "level": 2,
+      "q": -4,
+      "r": 2,
+      "level": 0,
       "rot": 1
     },
     {
       "id": "goal",
       "type": "goal",
       "q": 2,
-      "r": 1,
-      "level": 2,
+      "r": -3,
+      "level": 0,
       "rot": 0
     }
   ],
   "tray": {
-    "curve": 2,
-    "trampoline": 1,
-    "catcher": 1,
-    "straight": 1,
-    "drop": 1
+    "cannon": 2,
+    "catcher": 2,
+    "straight": 3,
+    "curve": 1
   },
   "solution": [
     {
       "id": "s1",
-      "type": "curve",
-      "q": -2,
-      "r": 0,
-      "level": 2,
-      "rot": 2
+      "type": "cannon",
+      "q": -3,
+      "r": 2,
+      "level": 0,
+      "rot": 1
     },
     {
       "id": "s2",
-      "type": "curve",
-      "q": -2,
-      "r": 1,
-      "level": 2,
+      "type": "catcher",
+      "q": 0,
+      "r": 2,
+      "level": 0,
       "rot": 5
     },
     {
       "id": "s3",
-      "type": "trampoline",
-      "q": -1,
+      "type": "straight",
+      "q": 0,
       "r": 1,
-      "level": 1,
-      "rot": 1
+      "level": 0,
+      "rot": 2
     },
     {
       "id": "s4",
+      "type": "cannon",
+      "q": 0,
+      "r": 0,
+      "level": 0,
+      "rot": 5
+    },
+    {
+      "id": "s5",
       "type": "catcher",
+      "q": 0,
+      "r": -3,
+      "level": 0,
+      "rot": 1
+    },
+    {
+      "id": "s6",
+      "type": "straight",
       "q": 1,
-      "r": 1,
-      "level": 2,
+      "r": -3,
+      "level": 0,
       "rot": 1
     }
   ],
-  "par": 4
+  "par": 6
 }

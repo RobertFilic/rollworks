@@ -3,7 +3,7 @@
  * from the muzzle / pad to the landing spot plus a dotted landing ring that turns green when a
  * catcher or the goal is there. One InstancedMesh, preallocated; the dots gently march.
  */
-import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three';
+import { Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, OctahedronGeometry } from 'three';
 import { aimsFor, type Aim } from '../build/aimPreview';
 import type { Placement, TerrainTile } from '../core/types';
 import { CATCHER_RADIUS } from '../track/pieces';
@@ -13,10 +13,10 @@ const ARC_DOTS = 14;
 const RING_DOTS = 16;
 const PER_AIM = ARC_DOTS + RING_DOTS;
 const RING_R = CATCHER_RADIUS * 0.78;
-const GREEN = new Color(0x38d66b);
+const GREEN = new Color(0x7fb59a);
 const WHITE = new Color(0xffffff);
-const AIM_WHITE = new Color(0xffe27a);
-const RED = new Color(0xff3b30);
+const AIM_WHITE = new Color(0xf0dca4);
+const RED = new Color(0xc4605a);
 /** Half-length of the red cross (world units); 6 dots per diagonal + the centre = 13 <= RING_DOTS. */
 const X_SIZE = 0.42;
 const HALO = 1.55;
@@ -26,8 +26,11 @@ export class AimView {
   private readonly mesh: InstancedMesh;
   /** Dark soft halo behind every dot so they read on pale tiles and bright water. */
   private readonly halo: InstancedMesh;
-  private readonly haloMat = new MeshBasicMaterial({ color: 0x262a63, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false, fog: false });
-  private readonly geo = new SphereGeometry(1, 8, 6);
+  private readonly haloMat = new MeshBasicMaterial({ color: 0x1f262e, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, fog: false });
+  /** 20 triangles per dot: the dots are a few pixels wide, a UV sphere (80) would cost 4x for nothing. */
+  private readonly geo = new IcosahedronGeometry(1, 0);
+  /** The halo is a soft dark smudge behind the dot: 8 triangles are plenty. */
+  private readonly haloGeo = new OctahedronGeometry(1, 0);
   private readonly mat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false, fog: false });
   private aims: Aim[] = [];
   private readonly m = new Matrix4();
@@ -41,7 +44,7 @@ export class AimView {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     this.mesh.count = 0;
-    this.halo = new InstancedMesh(this.geo, this.haloMat, MAX_AIMS * PER_AIM);
+    this.halo = new InstancedMesh(this.haloGeo, this.haloMat, MAX_AIMS * PER_AIM);
     this.halo.instanceMatrix.setUsage(DynamicDrawUsage);
     this.halo.frustumCulled = false;
     this.halo.renderOrder = 3;
@@ -147,6 +150,7 @@ export class AimView {
 
   dispose(): void {
     this.geo.dispose();
+    this.haloGeo.dispose();
     this.mat.dispose();
     this.mesh.dispose();
     this.halo.dispose();

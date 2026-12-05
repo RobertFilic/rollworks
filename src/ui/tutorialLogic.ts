@@ -1,20 +1,32 @@
 /**
- * Pure logic for "play without reading": which levels have a ghost-hand tutorial, the step
- * machine that follows what the child does, the miss counter, the hint picker and the
+ * Pure logic for the introduction: which levels have a guide (the chapter-0 levels), the step
+ * machine that follows what the player does, the miss counter, the hint description and the
  * remembered-per-device flags. No DOM, no three.js: testable in node.
  */
 import type { Placement, Rot, TrayPieceType } from '../core/types';
 import type { Tool } from '../build/buildState';
 
-/** Levels that teach with the ghost hand, and how many solution pieces it walks through (Infinity = all). */
-const GUIDED: Readonly<Record<string, number>> = {
-  'w1-01': Infinity,
-  'w1-02': 1,
-  'w1-03': 1,
-};
+/** What the guide needs to know about a level (a LevelFile fits). */
+export interface GuideLevel {
+  id: string;
+  /** Chapter: 0 = Introduction. */
+  world: number;
+  /** Position inside the chapter, from 1. */
+  order: number;
+  solution: readonly Placement[];
+}
 
-export function hasTutorial(levelId: string): boolean {
-  return levelId in GUIDED;
+/** The chapter whose levels teach with the highlight. */
+export const INTRO_WORLD = 0;
+
+/** How many solution pieces the guide walks through (Infinity = all): the whole first level, then one piece. */
+function guidedCount(level: Pick<GuideLevel, 'world' | 'order'>): number | undefined {
+  if (level.world !== INTRO_WORLD) return undefined;
+  return level.order <= 1 ? Infinity : 1;
+}
+
+export function hasTutorial(level: Pick<GuideLevel, 'world'>): boolean {
+  return level.world === INTRO_WORLD;
 }
 
 /** Turns of 60° after which a piece looks and behaves the same (a straight is the same upside down). */
@@ -50,7 +62,7 @@ export interface BuildView {
   activeId: string | null;
   /** Pieces of a type still in the tray (Infinity when unlimited). */
   remaining(type: TrayPieceType): number;
-  /** The child pressed Play. */
+  /** The player pressed Run. */
   played: boolean;
 }
 
@@ -59,9 +71,9 @@ export type TutorialStep =
   | { kind: 'tool'; type: TrayPieceType; target: Placement }
   /** Tap this tile (the right tool is selected). */
   | { kind: 'place'; type: TrayPieceType; target: Placement }
-  /** The piece is there but turned wrong: press Turn `taps` times (or tap the piece when it isn't the active one). */
+  /** The piece is there but turned wrong: press Rotate `taps` times (or tap the piece when it isn't the active one). */
   | { kind: 'turn'; target: Placement; placed: Placement; taps: number; active: boolean }
-  /** The tray has none left of the needed type: press Reset. */
+  /** The tray has none left of the needed type: press Clear. */
   | { kind: 'reset'; type: TrayPieceType; target: Placement }
   | { kind: 'play' }
   | { kind: 'done' };
@@ -74,14 +86,14 @@ export interface TutorialPlan {
   solution: readonly Placement[];
 }
 
-/** The plan for a level, or null when it has no tutorial. */
-export function planFor(levelId: string, solution: readonly Placement[]): TutorialPlan | null {
-  const n = GUIDED[levelId];
-  if (n === undefined || solution.length === 0) return null;
-  return { levelId, guided: solution.slice(0, Math.min(n, solution.length)), solution };
+/** The plan for a level, or null when it has no guide (anything outside the introduction). */
+export function planFor(level: GuideLevel): TutorialPlan | null {
+  const n = guidedCount(level);
+  if (n === undefined || level.solution.length === 0) return null;
+  return { levelId: level.id, guided: level.solution.slice(0, Math.min(n, level.solution.length)), solution: level.solution };
 }
 
-/** The step the child is on, derived from the board alone. */
+/** The step the player is on, derived from the board alone. */
 export function computeStep(plan: TutorialPlan, view: BuildView): TutorialStep {
   if (view.played) return { kind: 'done' };
   for (const target of plan.guided) {
@@ -99,7 +111,7 @@ export function computeStep(plan: TutorialPlan, view: BuildView): TutorialStep {
   return plan.solution.every((s) => isCorrect(s, view.placed)) ? { kind: 'play' } : { kind: 'done' };
 }
 
-/** Follows the child through a plan. Once finished (or skipped) it stays finished. */
+/** Follows the player through a plan. Once finished (or skipped) it stays finished. */
 export class TutorialMachine {
   private over = false;
 
@@ -133,30 +145,18 @@ export interface Hint {
 }
 
 /**
- * ONE solution piece the child hasn't got right yet. Prefers a piece that only needs turning,
- * then an empty hex, then one whose hex holds something else. Null when everything is right,
- * or in Free build (no solution).
+ * What it takes to get `target` (the solution piece the level's `hintFor` picked) right: turn a
+ * piece that is on its hex but crooked, or place it. Null when there is no target.
  */
-export function pickHint(solution: readonly Placement[] | null | undefined, placed: readonly Placement[]): Hint | null {
-  if (!solution) return null;
-  let best: { rank: number; hint: Hint } | null = null;
-  for (const target of solution) {
-    if (isCorrect(target, placed)) continue;
-    const same = placed.find((p) => sameSpot(p, target));
-    const occupied = placed.some((p) => p.q === target.q && p.r === target.r);
-    const rank = same ? 0 : occupied ? 2 : 1;
-    if (best && best.rank <= rank) continue;
-    best = {
-      rank,
-      hint: same ? { target, need: 'turn', taps: turnsNeeded(target.type, same.rot, target.rot) } : { target, need: 'place', taps: 0 },
-    };
-  }
-  return best ? best.hint : null;
+export function describeHint(target: Placement | null | undefined, placed: readonly Placement[]): Hint | null {
+  if (!target) return null;
+  const same = placed.find((p) => sameSpot(p, target));
+  return same ? { target, need: 'turn', taps: turnsNeeded(target.type, same.rot, target.rot) } : { target, need: 'place', taps: 0 };
 }
 
-/** Counts misses in a row on one level; two in a row bring the 💡 button. */
+/** Counts misses on one level; the first one brings the Hint button. */
 export class MissTracker {
-  static readonly THRESHOLD = 2;
+  static readonly THRESHOLD = 1;
   private n = 0;
 
   get misses(): number {
@@ -208,7 +208,7 @@ function readSet(storage: TutorialStorage | null): Set<string> {
   return out;
 }
 
-/** Has the child seen (or skipped) this level's tutorial on this device? */
+/** Has the player seen (or skipped) this level's guide on this device? */
 export function tutorialSeen(levelId: string, storage: TutorialStorage | null = defaultStorage()): boolean {
   return readSet(storage).has(levelId);
 }
